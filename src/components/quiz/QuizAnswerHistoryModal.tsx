@@ -6,6 +6,7 @@ import type {
   IrodoriBookConfig,
   QuizSessionHistoryEntry,
 } from '../../types/kanji';
+import { ReibunText } from '../ReibunText';
 import {
   MODE_SHORT_LABEL,
   formatQuizTimestamp,
@@ -20,6 +21,7 @@ interface QuizAnswerHistoryModalProps {
   answerFilter: 'all' | 'wrong' | 'right';
   cloudSyncEnabled: boolean;
   quizHistorySyncing: boolean;
+  showReibunFurigana?: boolean;
   onSelectSession: (sessionId: string) => void;
   onSelectFilter: (filter: 'all' | 'wrong' | 'right') => void;
   onClose: () => void;
@@ -33,6 +35,7 @@ export function QuizAnswerHistoryModal({
   answerFilter,
   cloudSyncEnabled,
   quizHistorySyncing,
+  showReibunFurigana = false,
   onSelectSession,
   onSelectFilter,
   onClose,
@@ -236,7 +239,13 @@ export function QuizAnswerHistoryModal({
 
                   {ans.type === 'ex2k' && ans.ex ? (
                     <div className="mt-1 space-y-1">
-                      <p className="font-jp font-semibold text-slate-900 dark:text-slate-50">{ans.ex}</p>
+                      <p
+                        className={`font-jp font-semibold text-slate-900 dark:text-slate-50 ${
+                          showReibunFurigana ? 'leading-[2.15]' : ''
+                        }`}
+                      >
+                        <ReibunText text={ans.ex} showFurigana={showReibunFurigana} />
+                      </p>
                       <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200">
                         Benar:{' '}
                         <strong className="text-emerald-700 dark:text-emerald-400 font-jp">{ans.expectedLabel}</strong> (

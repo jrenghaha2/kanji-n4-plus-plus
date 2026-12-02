@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import type { AppDatasetMode, QuizRecord, QuizTypeChoice } from '../../types/kanji';
 import { QTYPES, calculateQuizScore } from '../../utils/quizEngine';
+import { ReibunText } from '../ReibunText';
 import { getQuizModelLabel } from './quizHelpers';
 
 interface QuizResultViewProps {
@@ -9,6 +10,7 @@ interface QuizResultViewProps {
   quizTypeChoice: QuizTypeChoice;
   rightList: QuizRecord[];
   wrongList: QuizRecord[];
+  showReibunFurigana?: boolean;
   onPlayAgain: () => void;
   performancePanel: ReactNode;
 }
@@ -18,6 +20,7 @@ export function QuizResultView({
   quizTypeChoice,
   rightList,
   wrongList,
+  showReibunFurigana = false,
   onPlayAgain,
   performancePanel,
 }: QuizResultViewProps) {
@@ -67,7 +70,16 @@ export function QuizResultView({
                   </div>
                   {rec.type === 'ex2k' ? (
                     <div className="mt-1 space-y-1">
-                      <p className="font-jp font-semibold text-slate-900 dark:text-slate-50">{rec.item.ex}</p>
+                      <p
+                        className={`font-jp font-semibold text-slate-900 dark:text-slate-50 ${
+                          showReibunFurigana ? 'leading-[2.15]' : ''
+                        }`}
+                      >
+                        <ReibunText
+                          text={rec.item.ex}
+                          showFurigana={showReibunFurigana}
+                        />
+                      </p>
                       <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200">
                         Benar:{' '}
                         <strong className="text-emerald-700 dark:text-emerald-400 font-jp">

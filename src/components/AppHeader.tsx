@@ -27,6 +27,8 @@ interface AppHeaderProps {
   onToggleDatasetMode: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
+  showReibunFurigana: boolean;
+  onToggleReibunFurigana: () => void;
   masteredCount: number;
   totalCount: number;
   restoreBtnRef: RefObject<HTMLButtonElement | null>;
@@ -64,6 +66,8 @@ export function AppHeader({
   onToggleDatasetMode,
   isDark,
   onToggleTheme,
+  showReibunFurigana,
+  onToggleReibunFurigana,
   masteredCount,
   totalCount,
   restoreBtnRef,
@@ -187,6 +191,41 @@ export function AppHeader({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 order-3 lg:order-4">
+          <button
+            type="button"
+            id="btnToggleReibunFurigana"
+            onClick={onToggleReibunFurigana}
+            aria-pressed={showReibunFurigana}
+            aria-label={
+              showReibunFurigana
+                ? 'Matikan furigana pada semua kanji dalam reibun'
+                : 'Tampilkan furigana pada semua kanji dalam reibun'
+            }
+            title={
+              showReibunFurigana
+                ? 'Furigana Reibun aktif — klik untuk menyembunyikan furigana pada contoh kalimat'
+                : 'Tampilkan furigana pada semua kanji dalam contoh kalimat (reibun)'
+            }
+            className={`min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
+              showReibunFurigana
+                ? 'bg-indigo-50 dark:bg-indigo-950/70 border-indigo-400 dark:border-indigo-500 text-indigo-800 dark:text-indigo-200'
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`font-jp text-[11px] font-bold leading-none px-1.5 py-1 rounded-md ${
+                showReibunFurigana
+                  ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                  : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200'
+              }`}
+            >
+              あ
+            </span>
+            <span className="hidden sm:inline">Furigana Reibun</span>
+            <span className="sm:hidden">Furigana</span>
+          </button>
+
           <button
             type="button"
             id="btnToggleTheme"

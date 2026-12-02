@@ -37,6 +37,7 @@ import {
   matchesIrodoriKanjiScope,
 } from '../utils/irodoriKanjiFilter';
 import { speakJP } from '../utils/tts';
+import { ReibunText } from './ReibunText';
 
 interface KanjiListPanelProps {
   datasetMode?: AppDatasetMode;
@@ -46,6 +47,7 @@ interface KanjiListPanelProps {
   irodoriKanjiScope?: IrodoriKanjiScope;
   mastered: Set<string>;
   hardSet: Set<string>;
+  showReibunFurigana?: boolean;
 }
 
 export function KanjiListPanel({
@@ -56,6 +58,7 @@ export function KanjiListPanel({
   irodoriKanjiScope = 'all',
   mastered,
   hardSet,
+  showReibunFurigana = false,
 }: KanjiListPanelProps) {
   const [query, setQuery] = useState('');
   const [selectedStatuses, setSelectedStatuses] = useState<CardStatusCategory[]>([]);
@@ -282,8 +285,12 @@ export function KanjiListPanel({
         {isOpen ? (
           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
             <div className="flex items-start justify-between gap-2">
-              <p className="font-jp text-sm sm:text-base text-slate-900 dark:text-slate-50 leading-relaxed">
-                {item.ex}
+              <p
+                className={`font-jp text-sm sm:text-base text-slate-900 dark:text-slate-50 ${
+                  showReibunFurigana ? 'leading-[2.15]' : 'leading-relaxed'
+                }`}
+              >
+                <ReibunText text={item.ex} showFurigana={showReibunFurigana} />
               </p>
               <button
                 type="button"

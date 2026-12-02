@@ -53,6 +53,10 @@ import {
 import { markKanjiHard, markKanjiMastered } from './utils/progressSync';
 import { calculateQuizScore, getPoolIndices } from './utils/quizEngine';
 import { isAdminOrAbove } from './utils/rbac';
+import {
+  loadReibunFuriganaPreference,
+  saveReibunFuriganaPreference,
+} from './utils/reibunFurigana';
 import { speakJP } from './utils/tts';
 
 export default function App() {
@@ -76,6 +80,17 @@ export default function App() {
 
   const { toast, showToast, dismissToast } = useToast();
   const { isDark, toggleTheme } = useTheme();
+  const [showReibunFurigana, setShowReibunFurigana] = useState<boolean>(() =>
+    loadReibunFuriganaPreference()
+  );
+
+  const handleToggleReibunFurigana = useCallback(() => {
+    setShowReibunFurigana(prev => {
+      const next = !prev;
+      saveReibunFuriganaPreference(next);
+      return next;
+    });
+  }, []);
 
   const {
     user,
@@ -828,6 +843,8 @@ export default function App() {
           onToggleDatasetMode={handleToggleDatasetMode}
           isDark={isDark}
           onToggleTheme={toggleTheme}
+          showReibunFurigana={showReibunFurigana}
+          onToggleReibunFurigana={handleToggleReibunFurigana}
           masteredCount={levelMasteredCount}
           totalCount={levelIndices.length}
           restoreBtnRef={restoreBtnRef}
@@ -923,6 +940,7 @@ export default function App() {
                   selectedStatuses={selectedStatuses}
                   statusCounts={cardStatusCounts}
                   shuffleOn={shuffleOn}
+                  showReibunFurigana={showReibunFurigana}
                   mastered={activeMastered}
                   hardSet={activeHardSet}
                   levelHardCount={levelHardCount}
@@ -964,6 +982,7 @@ export default function App() {
                   irodoriKanjiScope={irodoriKanjiScope}
                   mastered={activeMastered}
                   hardSet={activeHardSet}
+                  showReibunFurigana={showReibunFurigana}
                 />
               ) : null}
 
@@ -975,6 +994,7 @@ export default function App() {
                   chapterFilter={chapterFilter}
                   irodoriKanjiScope={irodoriKanjiScope}
                   modalOpen={anyModalOpen}
+                  showReibunFurigana={showReibunFurigana}
                   quizHistory={quizHistories[activeQuizDatasetId]}
                   cloudSyncEnabled={Boolean(user && user.emailVerified)}
                   quizHistorySyncing={quizHistorySyncing}

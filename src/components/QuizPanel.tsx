@@ -73,6 +73,7 @@ interface QuizPanelProps {
   chapterFilter?: IrodoriChapterFilter;
   irodoriKanjiScope?: IrodoriKanjiScope;
   modalOpen: boolean;
+  showReibunFurigana?: boolean;
   quizHistory?: QuizSessionHistoryEntry[];
   cloudSyncEnabled?: boolean;
   quizHistorySyncing?: boolean;
@@ -91,6 +92,7 @@ export function QuizPanel({
   chapterFilter = 'all',
   irodoriKanjiScope = 'all',
   modalOpen,
+  showReibunFurigana = false,
   quizHistory: controlledQuizHistory,
   cloudSyncEnabled = false,
   quizHistorySyncing = false,
@@ -520,6 +522,7 @@ export function QuizPanel({
       performanceStats={performanceStats}
       cloudSyncEnabled={cloudSyncEnabled}
       quizHistorySyncing={quizHistorySyncing}
+      showReibunFurigana={showReibunFurigana}
       confirmClearHistory={confirmClearHistory}
       historyModalSessionId={historyModalSessionId}
       historyAnswerFilter={historyAnswerFilter}
@@ -577,6 +580,7 @@ export function QuizPanel({
         selectedIdx={selectedIdx}
         wrongFeedback={wrongFeedback}
         showFurigana={showFurigana}
+        showReibunFurigana={showReibunFurigana}
         onToggleFurigana={toggleFurigana}
         onFinishEarly={handleFinishEarly}
         onAnswer={handleAnswer}
@@ -591,6 +595,7 @@ export function QuizPanel({
       quizTypeChoice={quizTypeChoice}
       rightList={rightList}
       wrongList={wrongList}
+      showReibunFurigana={showReibunFurigana}
       onPlayAgain={() => {
         setLiveAnsweredLog([]);
         setStage('setup');

@@ -6,6 +6,7 @@ import type {
   QuizRecord,
 } from '../../types/kanji';
 import { ABC_LABELS, QTYPES } from '../../utils/quizEngine';
+import { ReibunText } from '../ReibunText';
 import { getQuizModelLabel, renderRubyText } from './quizHelpers';
 
 interface QuizRunViewProps {
@@ -17,6 +18,7 @@ interface QuizRunViewProps {
   selectedIdx: number | null;
   wrongFeedback: QuizRecord | null;
   showFurigana: boolean;
+  showReibunFurigana?: boolean;
   onToggleFurigana: () => void;
   onFinishEarly: () => void;
   onAnswer: (optObj: QuizOption, optIdx: number) => void;
@@ -32,6 +34,7 @@ export function QuizRunView({
   selectedIdx,
   wrongFeedback,
   showFurigana,
+  showReibunFurigana = false,
   onToggleFurigana,
   onFinishEarly,
   onAnswer,
@@ -105,7 +108,7 @@ export function QuizRunView({
               : q.type === 'm2k'
                 ? 'text-2xl sm:text-3xl font-sans'
                 : q.type === 'ex2k'
-                  ? 'text-xl sm:text-2xl font-bold leading-relaxed'
+                  ? `text-xl sm:text-2xl font-bold ${showReibunFurigana ? 'leading-[2.15]' : 'leading-relaxed'}`
                   : q.item.k.length >= 6
                     ? 'text-3xl sm:text-5xl'
                     : q.item.k.length >= 4
@@ -125,7 +128,17 @@ export function QuizRunView({
                 ? q.item.m
                 : q.type === 'r2k'
                   ? q.item.r
-                  : q.exMeta?.maskedEx}
+                  : q.exMeta ? (
+                      <ReibunText
+                        text={q.exMeta.maskedEx}
+                        showFurigana={showReibunFurigana}
+                        maskedForQuiz={{
+                          originalEx: q.item.ex,
+                          targetSurface: q.exMeta.targetSurface,
+                          maskedEx: q.exMeta.maskedEx,
+                        }}
+                      />
+                    ) : null}
         </div>
 
         {q.promptHint ? (
@@ -266,7 +279,16 @@ export function QuizRunView({
 
           {wrongFeedback.type === 'ex2k' && wrongFeedback.item.ex ? (
             <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
-              <p className="font-jp font-semibold text-slate-900 dark:text-slate-50">{wrongFeedback.item.ex}</p>
+              <p
+                className={`font-jp font-semibold text-slate-900 dark:text-slate-50 ${
+                  showReibunFurigana ? 'leading-[2.15]' : ''
+                }`}
+              >
+                <ReibunText
+                  text={wrongFeedback.item.ex}
+                  showFurigana={showReibunFurigana}
+                />
+              </p>
               {wrongFeedback.item.exi ? (
                 <p className="text-slate-600 dark:text-slate-300 mt-0.5">{wrongFeedback.item.exi}</p>
               ) : null}

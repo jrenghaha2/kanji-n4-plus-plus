@@ -27,6 +27,7 @@ import {
 } from '../utils/cardFilter';
 import { getOutsideWhitelistKanji } from '../utils/irodoriKanjiFilter';
 import { speakJP } from '../utils/tts';
+import { ReibunText } from './ReibunText';
 
 interface FlashcardPanelProps {
   datasetMode?: AppDatasetMode;
@@ -39,6 +40,7 @@ interface FlashcardPanelProps {
   selectedStatuses: CardStatusSelection;
   statusCounts: CardStatusCounts;
   shuffleOn: boolean;
+  showReibunFurigana?: boolean;
   mastered: Set<string>;
   hardSet: Set<string>;
   levelHardCount: number;
@@ -73,6 +75,7 @@ export function FlashcardPanel({
   selectedStatuses,
   statusCounts,
   shuffleOn,
+  showReibunFurigana = false,
   mastered,
   hardSet,
   levelHardCount,
@@ -501,8 +504,18 @@ export function FlashcardPanel({
                   </span>
 
                   <span className="mt-4 w-full max-w-lg rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3.5 sm:p-4 text-left block">
-                    <span className="font-jp text-sm sm:text-lg font-medium text-slate-900 dark:text-slate-50 leading-relaxed block pr-20 cursor-text">
-                      {currentItem?.ex}
+                    <span
+                      id="flashcardReibun"
+                      className={`font-jp text-sm sm:text-lg font-medium text-slate-900 dark:text-slate-50 block pr-20 cursor-text ${
+                        showReibunFurigana ? 'leading-[2.15]' : 'leading-relaxed'
+                      }`}
+                    >
+                      {currentItem ? (
+                        <ReibunText
+                          text={currentItem.ex}
+                          showFurigana={showReibunFurigana}
+                        />
+                      ) : null}
                     </span>
                     <span className="mt-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed block cursor-text">
                       {currentItem?.exi}

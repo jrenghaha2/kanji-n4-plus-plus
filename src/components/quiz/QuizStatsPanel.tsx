@@ -17,6 +17,7 @@ interface QuizStatsPanelProps {
   performanceStats: QuizPerformanceStats;
   cloudSyncEnabled: boolean;
   quizHistorySyncing: boolean;
+  showReibunFurigana?: boolean;
   confirmClearHistory: boolean;
   historyModalSessionId: string | null;
   historyAnswerFilter: 'all' | 'wrong' | 'right';
@@ -35,6 +36,7 @@ export function QuizStatsPanel({
   performanceStats,
   cloudSyncEnabled,
   quizHistorySyncing,
+  showReibunFurigana = false,
   confirmClearHistory,
   historyModalSessionId,
   historyAnswerFilter,
@@ -285,6 +287,7 @@ export function QuizStatsPanel({
           answerFilter={historyAnswerFilter}
           cloudSyncEnabled={cloudSyncEnabled}
           quizHistorySyncing={quizHistorySyncing}
+          showReibunFurigana={showReibunFurigana}
           onSelectSession={onSelectHistorySession}
           onSelectFilter={onSelectHistoryFilter}
           onClose={onCloseAnswerHistory}
