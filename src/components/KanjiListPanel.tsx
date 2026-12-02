@@ -191,7 +191,7 @@ export function KanjiListPanel({
     return (
       <div
         key={item.id}
-        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 transition-colors hover:border-slate-300 dark:hover:border-slate-700"
+        className="bg-white/78 dark:bg-slate-900/72 backdrop-blur-md rounded-2xl border border-white/80 dark:border-slate-700/70 p-3.5 sm:p-4 shadow-xs transition-colors hover:bg-white/90 dark:hover:bg-slate-900/85 hover:border-slate-300/80 dark:hover:border-slate-600"
       >
         <div className="flex items-start justify-between gap-2.5 sm:gap-3">
           <button
@@ -391,7 +391,7 @@ export function KanjiListPanel({
                 : 'Cari kanji, hiragana, atau arti…'
             }
             aria-label="Cari kosakata"
-            className="w-full min-h-[44px] pl-11 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm sm:text-base font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            className="w-full min-h-[44px] pl-11 pr-4 py-2 rounded-xl border border-white/80 dark:border-slate-700/70 bg-white/78 dark:bg-slate-900/72 backdrop-blur-md text-sm sm:text-base font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
         </div>
 
@@ -403,8 +403,8 @@ export function KanjiListPanel({
             onClick={handleToggleShuffle}
             className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
               shuffleOn
-                ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-200'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                ? 'bg-indigo-50/85 dark:bg-indigo-950/70 backdrop-blur-md border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-200'
+                : 'bg-white/76 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
             }`}
           >
             <Shuffle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -416,7 +416,7 @@ export function KanjiListPanel({
               type="button"
               id="btnListReshuffle"
               onClick={handleReshuffle}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/76 dark:bg-slate-900/68 backdrop-blur-md hover:bg-white/90 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Acak ulang</span>
@@ -437,8 +437,8 @@ export function KanjiListPanel({
           onClick={handleSelectAllStatuses}
           className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
             isAllStatuses
-              ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-400 dark:border-indigo-600 text-indigo-800 dark:text-indigo-200'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+              ? 'bg-indigo-50/85 dark:bg-indigo-950/70 backdrop-blur-md border-indigo-400 dark:border-indigo-500 text-indigo-800 dark:text-indigo-200'
+              : 'bg-white/76 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
           }`}
         >
           <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -459,8 +459,8 @@ export function KanjiListPanel({
               onClick={() => handleToggleStatusCategory(opt.key)}
               className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                 active
-                  ? opt.activeClass
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? `${opt.activeClass} backdrop-blur-md`
+                  : 'bg-white/76 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
               }`}
             >
               {active ? (
@@ -485,7 +485,7 @@ export function KanjiListPanel({
       </div>
 
       {displayedItems.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-4">
+        <div className="rounded-2xl border border-white/80 dark:border-slate-700/70 bg-white/78 dark:bg-slate-900/72 backdrop-blur-md p-10 text-center space-y-4">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             {query.trim()
               ? `Tidak ada hasil untuk “${query.trim()}” pada filter ini.`
@@ -520,7 +520,7 @@ export function KanjiListPanel({
               aria-label={`${group.meta.label}: ${group.meta.idTitle}`}
               className="space-y-3"
             >
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-2xl border border-white/80 dark:border-slate-700/70 bg-white/78 dark:bg-slate-900/72 backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <span
                     aria-hidden="true"

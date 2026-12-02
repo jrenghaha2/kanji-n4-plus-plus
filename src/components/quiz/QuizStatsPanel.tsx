@@ -60,7 +60,7 @@ export function QuizStatsPanel({
   return (
     <div
       id="quizStatsPanel"
-      className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4"
+      className="bg-white/80 dark:bg-slate-900/74 backdrop-blur-xl rounded-2xl border border-white/85 dark:border-slate-700/75 p-5 sm:p-6 space-y-4 shadow-md shadow-rose-950/[0.04] dark:shadow-black/25"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">

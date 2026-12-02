@@ -91,7 +91,7 @@ export function QuizRunView({
         />
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-10 text-center">
+      <div className="bg-white/80 dark:bg-slate-900/74 backdrop-blur-xl rounded-2xl border border-white/85 dark:border-slate-700/75 p-6 sm:p-10 text-center shadow-lg shadow-rose-950/[0.05] dark:shadow-black/30">
         <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 tracking-wide">
           {datasetMode === 'irodori' && q.type === 'm2k'
             ? 'Pilih kosakata yang artinya:'
@@ -163,14 +163,14 @@ export function QuizRunView({
           const isCorrectOpt = optObj.item.id === q.item.id;
           const isChosen = selectedIdx === idx;
           let optClass =
-            'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-50 hover:border-indigo-300 dark:hover:border-indigo-500 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/40';
+            'bg-white/78 dark:bg-slate-900/72 backdrop-blur-md border-white/80 dark:border-slate-700/75 text-slate-900 dark:text-slate-50 hover:border-indigo-300 dark:hover:border-indigo-500 hover:bg-white/95 dark:hover:bg-indigo-950/50';
           if (locked) {
             if (isCorrectOpt) {
-              optClass = 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-100';
+              optClass = 'bg-emerald-50/90 dark:bg-emerald-950/75 backdrop-blur-md border-emerald-500 text-emerald-900 dark:text-emerald-100';
             } else if (isChosen) {
-              optClass = 'bg-rose-50 dark:bg-rose-950/60 border-rose-500 text-rose-900 dark:text-rose-100';
+              optClass = 'bg-rose-50/90 dark:bg-rose-950/75 backdrop-blur-md border-rose-500 text-rose-900 dark:text-rose-100';
             } else {
-              optClass = 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 opacity-60';
+              optClass = 'bg-white/60 dark:bg-slate-900/55 backdrop-blur-md border-slate-200/70 dark:border-slate-800 text-slate-400 dark:text-slate-500 opacity-60';
             }
           }
 

@@ -247,8 +247,8 @@ export function FlashcardPanel({
               onClick={onToggleShuffle}
               className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                 shuffleOn
-                  ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-200'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'bg-indigo-50/85 dark:bg-indigo-950/70 backdrop-blur-md border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-200'
+                  : 'bg-white/76 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
               }`}
             >
               <Shuffle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -260,7 +260,7 @@ export function FlashcardPanel({
                 type="button"
                 id="btnReshuffle"
                 onClick={onReshuffle}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/76 dark:bg-slate-900/68 backdrop-blur-md hover:bg-white/90 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
               >
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Acak ulang</span>
@@ -281,8 +281,8 @@ export function FlashcardPanel({
             onClick={onSelectAllStatuses}
             className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
               isAllStatuses
-                ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-400 dark:border-indigo-600 text-indigo-800 dark:text-indigo-200'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                ? 'bg-indigo-50/85 dark:bg-indigo-950/70 backdrop-blur-md border-indigo-400 dark:border-indigo-500 text-indigo-800 dark:text-indigo-200'
+                : 'bg-white/76 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
             }`}
           >
             <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -303,8 +303,8 @@ export function FlashcardPanel({
                 onClick={() => onToggleStatusCategory(opt.key)}
                 className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                   active
-                    ? opt.activeClass
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    ? `${opt.activeClass} backdrop-blur-md`
+                    : 'bg-white/76 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
                 }`}
               >
                 {active ? (
@@ -329,7 +329,7 @@ export function FlashcardPanel({
         </div>
       </div>
 
-      <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
+      <div className="h-2 rounded-full bg-white/60 dark:bg-slate-800/75 backdrop-blur-xs overflow-hidden" aria-hidden="true">
         <div
           className="h-full bg-indigo-600 dark:bg-indigo-500 rounded-full transition-all duration-300"
           style={{ width: `${progressPct}%` }}
@@ -337,7 +337,7 @@ export function FlashcardPanel({
       </div>
 
       {isDone ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center shadow-xs">
+        <div className="bg-white/78 dark:bg-slate-900/72 backdrop-blur-xl rounded-2xl border border-white/80 dark:border-slate-700/70 p-8 text-center shadow-md shadow-rose-950/[0.04] dark:shadow-black/25">
           <div className="text-4xl" aria-hidden="true">
             {total === 0 && !onlyUnmarkedSelected ? '📚' : '🎉'}
           </div>
@@ -395,7 +395,7 @@ export function FlashcardPanel({
             >
               {/* Front Face */}
               <div
-                className={`backface-hidden absolute inset-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm ${
+                className={`backface-hidden absolute inset-0 bg-white/78 dark:bg-slate-900/72 backdrop-blur-xl rounded-2xl border border-white/85 dark:border-slate-700/75 shadow-lg shadow-rose-950/[0.05] dark:shadow-black/30 ${
                   flipped ? 'pointer-events-none' : 'pointer-events-auto'
                 }`}
               >
@@ -449,7 +449,7 @@ export function FlashcardPanel({
 
               {/* Back Face */}
               <div
-                className={`backface-hidden rotate-y-180 absolute inset-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm ${
+                className={`backface-hidden rotate-y-180 absolute inset-0 bg-white/80 dark:bg-slate-900/74 backdrop-blur-xl rounded-2xl border border-white/85 dark:border-slate-700/75 shadow-lg shadow-rose-950/[0.05] dark:shadow-black/30 ${
                   flipped ? 'pointer-events-auto' : 'pointer-events-none'
                 }`}
               >
@@ -503,7 +503,7 @@ export function FlashcardPanel({
                     {currentItem && hardSet.has(currentItem.id) ? ' · ⚠ Sulit' : ''}
                   </span>
 
-                  <span className="mt-4 w-full max-w-lg rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3.5 sm:p-4 text-left block">
+                  <span className="mt-4 w-full max-w-lg rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/65 dark:bg-slate-800/65 backdrop-blur-sm p-3.5 sm:p-4 text-left block">
                     <span
                       id="flashcardReibun"
                       className={`font-jp text-sm sm:text-lg font-medium text-slate-900 dark:text-slate-50 block pr-20 cursor-text ${
@@ -559,7 +559,7 @@ export function FlashcardPanel({
                 id="btnPrev"
                 onClick={onPrev}
                 disabled={pos <= 0}
-                className="min-h-[46px] px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-indigo-500"
+                className="min-h-[46px] px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/78 dark:bg-slate-900/70 backdrop-blur-md hover:bg-white/95 dark:hover:bg-slate-800/85 text-slate-800 dark:text-slate-100 text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-indigo-500"
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                 <span>Sebelumnya</span>
@@ -568,7 +568,7 @@ export function FlashcardPanel({
                 type="button"
                 id="btnUlangi"
                 onClick={onNext}
-                className="min-h-[46px] px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
+                className="min-h-[46px] px-3 py-2.5 rounded-xl bg-indigo-600/95 hover:bg-indigo-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
               >
                 <span>Selanjutnya</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -580,7 +580,7 @@ export function FlashcardPanel({
                 type="button"
                 id="btnSulit"
                 onClick={onMarkHard}
-                className="min-h-[48px] px-3 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
+                className="min-h-[48px] px-3 py-3 rounded-xl bg-amber-500/95 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
               >
                 <AlertTriangle className="w-4 h-4" aria-hidden="true" />
                 <span>Sulit</span>
@@ -589,20 +589,20 @@ export function FlashcardPanel({
                 type="button"
                 id="btnHafal"
                 onClick={onMarkMastered}
-                className="min-h-[48px] px-3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
+                className="min-h-[48px] px-3 py-3 rounded-xl bg-emerald-600/95 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
               >
                 <Check className="w-4 h-4" aria-hidden="true" />
                 <span>Hafal</span>
               </button>
             </div>
 
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-2">
+            <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/70 grid grid-cols-2 gap-2">
               <button
                 type="button"
                 id="btnForget"
                 onClick={onForgetCurrent}
                 disabled={!currentItem || !mastered.has(currentItem.id)}
-                className="min-h-[42px] px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-indigo-500"
+                className="min-h-[42px] px-2.5 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/75 dark:bg-slate-900/68 backdrop-blur-md hover:bg-white/95 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-indigo-500"
               >
                 <span>Lupa kanji ini</span>
               </button>

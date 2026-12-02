@@ -48,8 +48,38 @@
   transform: rotateY(180deg);
 }
 
+@keyframes sakura-drift {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--petal-opacity, 0.55);
+  }
+  85% {
+    opacity: var(--petal-opacity, 0.55);
+  }
+  100% {
+    transform: translate3d(var(--petal-drift-x, -140px), 112vh, 0) rotate(var(--petal-rotate, 280deg));
+    opacity: 0;
+  }
+}
+
+.sakura-petal {
+  animation-name: sakura-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .preserve-3d {
     transition: transform 0.15s ease;
   }
+
+  .sakura-petal {
+    animation: none;
+    display: none;
+  }
 }
+

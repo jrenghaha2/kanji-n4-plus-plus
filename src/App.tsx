@@ -5,6 +5,7 @@ import { AuthModal } from './components/AuthModal';
 import { FlashcardPanel } from './components/FlashcardPanel';
 import { IrodoriBookMenu } from './components/IrodoriBookMenu';
 import { IrodoriEmptyState } from './components/IrodoriEmptyState';
+import { JapaneseBackdrop } from './components/JapaneseBackdrop';
 import { KanjiListPanel } from './components/KanjiListPanel';
 import { ProfileModal } from './components/ProfileModal';
 import {
@@ -835,8 +836,9 @@ export default function App() {
     datasetMode === 'irodori' && activeIrodoriBook.data.length === 0;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
-      <div aria-hidden={anyModalOpen} className="flex-1 flex flex-col">
+    <div className="relative min-h-screen flex flex-col text-slate-900 dark:text-slate-100 transition-colors">
+      <JapaneseBackdrop isDark={isDark} />
+      <div aria-hidden={anyModalOpen} className="relative z-10 flex-1 flex flex-col">
         <AppHeader
           datasetMode={datasetMode}
           irodoriBookTitle={activeIrodoriBook.label}
@@ -1008,7 +1010,7 @@ export default function App() {
           </div>
         </main>
 
-        <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/80 py-5 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+        <footer className="border-t border-rose-200/50 dark:border-slate-800/70 bg-white/65 dark:bg-slate-950/65 backdrop-blur-md py-5 px-4 text-center text-xs text-slate-600 dark:text-slate-400">
           {datasetMode === 'irodori'
             ? activeIrodoriBook.data.length > 0
               ? user

@@ -140,7 +140,7 @@ export function AppHeader({
   const roleBadgeLabel = getRoleDisplayBadgeLabel(userRole, user?.email);
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
+    <header className="sticky top-0 z-30 bg-white/74 dark:bg-slate-900/72 backdrop-blur-xl border-b border-rose-200/50 dark:border-slate-700/60 transition-colors">
       <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-2 lg:py-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-2 sm:gap-x-3">
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0 order-1">
           <span

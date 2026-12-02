@@ -62,7 +62,7 @@ export function QuizSetupView({
 }: QuizSetupViewProps) {
   return (
     <section aria-label="Pengaturan Kuis Pilihan Ganda" className="max-w-3xl space-y-6">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-7 space-y-5">
+      <div className="bg-white/80 dark:bg-slate-900/74 backdrop-blur-xl rounded-2xl border border-white/85 dark:border-slate-700/75 p-6 sm:p-7 space-y-5 shadow-md shadow-rose-950/[0.04] dark:shadow-black/25">
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
             <HelpCircle className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />

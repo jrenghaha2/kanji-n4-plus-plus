@@ -29,7 +29,7 @@ export function IrodoriBookMenu({
   return (
     <section
       aria-label="Sub-menu buku Irodori dan filter level Kanji"
-      className="mb-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 sm:p-3 space-y-2.5"
+      className="mb-5 rounded-2xl border border-white/80 dark:border-slate-700/70 bg-white/76 dark:bg-slate-900/72 backdrop-blur-md p-2.5 sm:p-3 space-y-2.5 shadow-xs"
     >
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex items-center gap-2.5 px-1.5 min-w-0">

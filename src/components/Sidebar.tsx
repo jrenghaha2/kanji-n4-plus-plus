@@ -108,7 +108,7 @@ export function Sidebar({
       <nav
         aria-label="Tampilan utama"
         role="tablist"
-        className={`grid ${canAccessAdmin ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} lg:grid-cols-1 gap-1.5 bg-slate-200/70 dark:bg-slate-800/80 p-1.5 rounded-xl`}
+        className={`grid ${canAccessAdmin ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} lg:grid-cols-1 gap-1.5 bg-white/58 dark:bg-slate-900/58 backdrop-blur-md border border-white/70 dark:border-slate-700/60 p-1.5 rounded-xl shadow-xs`}
       >
         {tabs.map(({ key, label, icon: Icon }) => {
           const active = activeTab === key;
@@ -121,8 +121,8 @@ export function Sidebar({
               onClick={() => onSelectTab(key)}
               className={`min-h-[44px] px-3.5 py-2.5 rounded-lg text-sm font-semibold inline-flex items-center justify-center lg:justify-start gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                 active
-                  ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50 hover:bg-white/60 dark:hover:bg-slate-700/60'
+                  ? 'bg-white/95 dark:bg-slate-800/95 text-indigo-700 dark:text-indigo-300 shadow-xs'
+                  : 'text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-slate-50 hover:bg-white/65 dark:hover:bg-slate-800/60'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -133,7 +133,7 @@ export function Sidebar({
       </nav>
 
       {activeTab === 'admin' ? (
-        <div className="hidden lg:block rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-1.5">
+        <div className="hidden lg:block rounded-xl border border-white/70 dark:border-slate-700/60 bg-white/75 dark:bg-slate-900/72 backdrop-blur-md p-3.5 space-y-1.5">
           <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
             {ROLE_META[userRole].panelTitle}
           </div>
@@ -159,8 +159,8 @@ export function Sidebar({
                   onClick={() => onSelectLevel(key)}
                   className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-sm font-semibold inline-flex items-center justify-between gap-2.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                     active
-                      ? 'bg-slate-900 border-slate-900 text-white dark:bg-indigo-600 dark:border-indigo-500 dark:text-white'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      ? 'bg-slate-900/95 border-slate-900 text-white dark:bg-indigo-600/95 dark:border-indigo-500 dark:text-white shadow-xs'
+                      : 'bg-white/75 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2">
@@ -284,8 +284,8 @@ export function Sidebar({
               onClick={() => onSelectChapter('all')}
               className={`w-full min-h-[42px] px-3.5 py-2 rounded-xl border text-sm font-semibold inline-flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                 chapterFilter === 'all'
-                  ? 'bg-slate-900 border-slate-900 text-white dark:bg-teal-600 dark:border-teal-500 dark:text-white'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'bg-slate-900/95 border-slate-900 text-white dark:bg-teal-600/95 dark:border-teal-500 dark:text-white'
+                  : 'bg-white/75 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
               }`}
             >
               <span>Semua Bab (1–18)</span>
@@ -320,8 +320,8 @@ export function Sidebar({
                         onClick={() => onSelectChapter(ch)}
                         className={`w-full px-3 py-2 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                           active
-                            ? 'bg-slate-900 border-slate-900 text-white dark:bg-teal-600 dark:border-teal-500 dark:text-white'
-                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            ? 'bg-slate-900/95 border-slate-900 text-white dark:bg-teal-600/95 dark:border-teal-500 dark:text-white'
+                            : 'bg-white/75 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
                         }`}
                       >
                         <span className="flex items-start gap-2 min-w-0">
