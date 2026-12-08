@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5" />
+      <stop offset="65%" stop-color="#4338ca" />
+      <stop offset="100%" stop-color="#0f766e" />
+    </linearGradient>
+    <radialGradient id="glow" cx="25%" cy="20%" r="70%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <rect width="512" height="512" rx="112" fill="url(#glow)" />
+  <!-- Subtle sakura accent petal in top-right -->
+  <circle cx="404" cy="108" r="24" fill="#fda4af" opacity="0.92" />
+  <circle cx="426" cy="134" r="11" fill="#fecdd3" opacity="0.82" />
+  <!-- Crisp geometric Kanji 日 (Nichi / Japan) -->
+  <g fill="none" stroke="#ffffff" stroke-width="38" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="148" y="124" width="216" height="264" rx="22" />
+    <line x1="154" y1="256" x2="358" y2="256" />
+  </g>
+</svg>

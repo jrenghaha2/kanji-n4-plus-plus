@@ -14,6 +14,7 @@ import {
   type RecordQuizSessionInput,
 } from './components/QuizPanel';
 import { RestoreModal } from './components/RestoreModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { Sidebar } from './components/Sidebar';
 import { ToastBanner } from './components/ToastBanner';
 import { IRODORI_BOOKS } from './data/irodoriBooks';
@@ -1190,6 +1191,7 @@ export default function App() {
       />
 
       <ToastBanner toast={toast} onDismiss={dismissToast} />
+      <OfflineIndicator />
     </div>
   );
 }

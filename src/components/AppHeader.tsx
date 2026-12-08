@@ -20,6 +20,7 @@ import {
 import type { UserRole } from '../types/admin';
 import type { AppDatasetMode } from '../types/kanji';
 import { ROLE_META, getRoleDisplayBadgeLabel, isAdminOrAbove } from '../utils/rbac';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AppHeaderProps {
   datasetMode: AppDatasetMode;
@@ -156,13 +157,13 @@ export function AppHeader({
           </span>
         </div>
 
-        <div className="w-full lg:w-auto order-4 lg:order-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 lg:border-t-0 lg:pt-0 flex items-center">
+        <div className="w-full lg:w-auto order-4 lg:order-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 lg:border-t-0 lg:pt-0 flex items-center gap-2">
           <button
             type="button"
             id="btnToggleIrodori"
             onClick={onToggleDatasetMode}
             aria-pressed={datasetMode === 'irodori'}
-            className={`w-full lg:w-auto min-h-[40px] px-3 sm:px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
+            className={`flex-1 lg:flex-none lg:w-auto min-w-0 min-h-[40px] px-3 sm:px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
               datasetMode === 'irodori'
                 ? 'bg-slate-900 border-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:border-slate-100 dark:text-slate-900 dark:hover:bg-white'
                 : 'bg-teal-50 border-teal-200 text-teal-800 hover:bg-teal-100 dark:bg-teal-950/70 dark:border-teal-800 dark:text-teal-200 dark:hover:bg-teal-900/70'
@@ -171,15 +172,16 @@ export function AppHeader({
             {datasetMode === 'irodori' ? (
               <>
                 <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Kembali ke Kanji N4</span>
+                <span className="truncate">Kembali ke Kanji N4</span>
               </>
             ) : (
               <>
                 <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Buka Kotoba dan Kanji Irodori</span>
+                <span className="truncate">Buka Kotoba dan Kanji Irodori</span>
               </>
             )}
           </button>
+          <PWAInstallButton />
         </div>
 
         <div className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 font-mono-num whitespace-nowrap shrink-0 order-2 lg:order-3">
