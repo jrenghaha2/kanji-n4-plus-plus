@@ -6,7 +6,6 @@ import type { LiveQuizQuestionSnapshot, QuizLiveState } from '../types/admin';
 import type {
   AppDatasetMode,
   IrodoriBookConfig,
-  IrodoriChapterFilter,
   IrodoriChapterNumber,
   IrodoriChapterSelection,
   IrodoriKanjiScope,
@@ -70,7 +69,7 @@ interface QuizPanelProps {
   datasetMode?: AppDatasetMode;
   irodoriBook?: IrodoriBookConfig;
   levelFilter: LevelFilter;
-  chapterFilter?: IrodoriChapterFilter;
+  chapterFilter?: IrodoriChapterSelection;
   irodoriKanjiScope?: IrodoriKanjiScope;
   modalOpen: boolean;
   showReibunFurigana?: boolean;
@@ -111,8 +110,19 @@ export function QuizPanel({
     return (item: KanjiEntry) => matchesIrodoriKanjiScope(item, irodoriKanjiScope);
   }, [datasetMode, irodoriKanjiScope]);
 
+  const resolveQuizChapters = useCallback(
+    (filter: IrodoriChapterSelection): IrodoriChapterNumber[] => {
+      if (filter === 'all') return [...IRODORI_CHAPTER_NUMBERS];
+      if (Array.isArray(filter)) {
+        return filter.length === 0 ? [...IRODORI_CHAPTER_NUMBERS] : [...filter];
+      }
+      return [filter as IrodoriChapterNumber];
+    },
+    []
+  );
+
   const [selectedChapters, setSelectedChapters] = useState<IrodoriChapterNumber[]>(() =>
-    chapterFilter === 'all' ? [...IRODORI_CHAPTER_NUMBERS] : [chapterFilter]
+    resolveQuizChapters(chapterFilter)
   );
 
   const chapterCounts = useMemo(() => {
@@ -206,10 +216,8 @@ export function QuizPanel({
     setSelectedIdx(null);
     setWrongFeedback(null);
     setLiveAnsweredLog([]);
-    setSelectedChapters(
-      chapterFilter === 'all' ? [...IRODORI_CHAPTER_NUMBERS] : [chapterFilter]
-    );
-  }, [datasetMode, irodoriBook.id, levelFilter, chapterFilter]);
+    setSelectedChapters(resolveQuizChapters(chapterFilter));
+  }, [datasetMode, irodoriBook.id, levelFilter, chapterFilter, resolveQuizChapters]);
 
   // Reset running quiz back to setup if Kanji filter changes while preserving selected chapters
   useEffect(() => {

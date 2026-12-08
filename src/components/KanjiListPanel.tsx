@@ -18,8 +18,8 @@ import type {
   AppDatasetMode,
   CardStatusCategory,
   IrodoriBookConfig,
-  IrodoriChapterFilter,
   IrodoriChapterNumber,
+  IrodoriChapterSelection,
   IrodoriKanjiScope,
   KanjiEntry,
   LevelFilter,
@@ -36,6 +36,7 @@ import {
   getOutsideWhitelistKanji,
   matchesIrodoriKanjiScope,
 } from '../utils/irodoriKanjiFilter';
+import { matchesChapterSelection } from '../utils/quizEngine';
 import { speakJP } from '../utils/tts';
 import { ReibunText } from './ReibunText';
 
@@ -43,7 +44,7 @@ interface KanjiListPanelProps {
   datasetMode?: AppDatasetMode;
   irodoriBook?: IrodoriBookConfig;
   levelFilter: LevelFilter;
-  chapterFilter?: IrodoriChapterFilter;
+  chapterFilter?: IrodoriChapterSelection;
   irodoriKanjiScope?: IrodoriKanjiScope;
   mastered: Set<string>;
   hardSet: Set<string>;
@@ -72,7 +73,7 @@ export function KanjiListPanel({
 
     return source.filter(it => {
       if (datasetMode === 'irodori') {
-        if (chapterFilter !== 'all' && it.chapter !== chapterFilter) return false;
+        if (!matchesChapterSelection(it.chapter, chapterFilter)) return false;
         if (!matchesIrodoriKanjiScope(it, irodoriKanjiScope)) return false;
       } else {
         if (levelFilter !== 'all' && it.dif !== levelFilter) return false;

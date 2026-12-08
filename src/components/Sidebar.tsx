@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { BookOpen, FileText, HelpCircle, Layers, ShieldCheck } from 'lucide-react';
+import { BookOpen, Check, FileText, HelpCircle, Layers, ShieldCheck } from 'lucide-react';
 import { IRODORI_BOOKS } from '../data/irodoriBooks';
 import { IRODORI_CHAPTER_NUMBERS } from '../data/irodoriShared';
 import { KANJI, LEVEL_KEYS, LEVELS } from '../data/kanjiData';
@@ -8,11 +8,14 @@ import type {
   AppDatasetMode,
   AppTab,
   IrodoriBookConfig,
-  IrodoriChapterFilter,
   IrodoriChapterNumber,
   IrodoriKanjiScope,
   LevelFilter,
 } from '../types/kanji';
+import {
+  formatIrodoriChapterScopeLabel,
+  isAllIrodoriChapters,
+} from '../utils/irodoriChapterSelection';
 import {
   IRODORI_KANJI_SCOPE_META,
   matchesIrodoriKanjiScope,
@@ -25,11 +28,12 @@ interface SidebarProps {
   activeTab: AppTab;
   userRole?: UserRole;
   levelFilter: LevelFilter;
-  chapterFilter: IrodoriChapterFilter;
+  selectedChapters: readonly IrodoriChapterNumber[];
   irodoriKanjiScope?: IrodoriKanjiScope;
   onSelectTab: (tab: AppTab) => void;
   onSelectLevel: (level: LevelFilter) => void;
-  onSelectChapter: (chapter: IrodoriChapterFilter) => void;
+  onToggleChapter: (chapter: IrodoriChapterNumber) => void;
+  onSelectAllChapters: () => void;
 }
 
 export function Sidebar({
@@ -38,11 +42,12 @@ export function Sidebar({
   activeTab,
   userRole = 'user',
   levelFilter,
-  chapterFilter,
+  selectedChapters,
   irodoriKanjiScope = 'all',
   onSelectTab,
   onSelectLevel,
-  onSelectChapter,
+  onToggleChapter,
+  onSelectAllChapters,
 }: SidebarProps) {
   const levelKeys: LevelFilter[] = ['all', ...LEVEL_KEYS];
   const counts: Record<LevelFilter, number> = useMemo(
@@ -99,8 +104,13 @@ export function Sidebar({
       : []),
   ];
 
-  const activeChapterMeta =
-    chapterFilter === 'all' ? null : irodoriBook.chapters[chapterFilter];
+  const isAllChapters = isAllIrodoriChapters(selectedChapters);
+  const singleChapterMeta =
+    selectedChapters.length === 1 ? irodoriBook.chapters[selectedChapters[0]] : null;
+  const selectedChaptersTotal = useMemo(() => {
+    if (isAllChapters) return filteredIrodoriTotal;
+    return selectedChapters.reduce((sum, ch) => sum + (chapterCounts.get(ch) ?? 0), 0);
+  }, [isAllChapters, filteredIrodoriTotal, selectedChapters, chapterCounts]);
   const hasIrodoriData = irodoriBook.data.length > 0;
 
   return (
@@ -200,90 +210,77 @@ export function Sidebar({
         </div>
       ) : (
         <div className="space-y-3">
-          {/* Mobile: horizontal scrollable chapter strip + quick select dropdown */}
-          <div className="lg:hidden space-y-2.5">
-            <div className="flex items-center gap-2">
-              <label htmlFor="irodoriChapterSelect" className="sr-only">
-                Pilih Bab Irodori
-              </label>
-              <select
-                id="irodoriChapterSelect"
-                value={chapterFilter === 'all' ? 'all' : String(chapterFilter)}
-                onChange={e => {
-                  const val = e.target.value;
-                  onSelectChapter(
-                    val === 'all' ? 'all' : (Number(val) as IrodoriChapterNumber)
-                  );
-                }}
-                className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+          {/* Mobile: compact multi-select chapter strip only on Daftar (Kartu & Kuis have full inline chapter pickers) */}
+          {activeTab === 'list' ? (
+            <div className="lg:hidden space-y-2">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Filter Bab ({formatIrodoriChapterScopeLabel(selectedChapters)})
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  bisa pilih &gt;1 bab
+                </span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Filter Bab Irodori (bisa pilih lebih dari satu)"
+                className="flex gap-1.5 overflow-x-auto pb-1"
               >
-                <option value="all">Semua Bab (1–18 · {filteredIrodoriTotal} kosakata)</option>
+                <button
+                  type="button"
+                  aria-pressed={isAllChapters}
+                  onClick={onSelectAllChapters}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                    isAllChapters
+                      ? 'bg-teal-600 border-teal-600 text-white'
+                      : 'bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  <span>Semua</span>
+                  <span className="font-mono-num opacity-80">{filteredIrodoriTotal}</span>
+                </button>
                 {IRODORI_CHAPTER_NUMBERS.map(ch => {
+                  const active = selectedChapters.includes(ch);
                   const meta = irodoriBook.chapters[ch];
                   return (
-                    <option key={ch} value={String(ch)}>
-                      {meta.label}: {meta.idTitle} ({chapterCounts.get(ch) ?? 0})
-                    </option>
+                    <button
+                      key={ch}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onToggleChapter(ch)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                        active
+                          ? 'bg-teal-600 border-teal-600 text-white'
+                          : 'bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {active ? (
+                        <Check className="w-3 h-3 stroke-[3] shrink-0" aria-hidden="true" />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: meta.dotColor }}
+                        />
+                      )}
+                      <span>{meta.shortLabel}</span>
+                    </button>
                   );
                 })}
-              </select>
+              </div>
             </div>
+          ) : null}
 
-            <div
-              role="tablist"
-              aria-label="Filter Bab Irodori"
-              className="flex gap-1.5 overflow-x-auto pb-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={chapterFilter === 'all'}
-                onClick={() => onSelectChapter('all')}
-                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                  chapterFilter === 'all'
-                    ? 'bg-slate-900 border-slate-900 text-white dark:bg-teal-600 dark:border-teal-500 dark:text-white'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                <span>Semua</span>
-                <span className="font-mono-num opacity-80">{filteredIrodoriTotal}</span>
-              </button>
-              {IRODORI_CHAPTER_NUMBERS.map(ch => {
-                const active = chapterFilter === ch;
-                const meta = irodoriBook.chapters[ch];
-                return (
-                  <button
-                    key={ch}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => onSelectChapter(ch)}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-slate-900 border-slate-900 text-white dark:bg-teal-600 dark:border-teal-500 dark:text-white'
-                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: meta.dotColor }}
-                    />
-                    <span>{meta.shortLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Desktop: grouped chapter list per topic */}
+          {/* Desktop: grouped multi-select chapter list per topic */}
           <div className="hidden lg:block space-y-2.5">
             <button
               type="button"
               id="btnIrodoriAllChapters"
-              onClick={() => onSelectChapter('all')}
-              className={`w-full min-h-[42px] px-3.5 py-2 rounded-xl border text-sm font-semibold inline-flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
-                chapterFilter === 'all'
+              aria-pressed={isAllChapters}
+              onClick={onSelectAllChapters}
+              className={`w-full min-h-[42px] px-3.5 py-2 rounded-xl border text-sm font-semibold inline-flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-500 ${
+                isAllChapters
                   ? 'bg-slate-900/95 border-slate-900 text-white dark:bg-teal-600/95 dark:border-teal-500 dark:text-white'
                   : 'bg-white/75 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
               }`}
@@ -291,17 +288,26 @@ export function Sidebar({
               <span>Semua Bab (1–18)</span>
               <span
                 className={`text-xs font-mono-num ${
-                  chapterFilter === 'all' ? 'text-slate-300 dark:text-teal-100' : 'text-slate-500 dark:text-slate-400'
+                  isAllChapters ? 'text-slate-300 dark:text-teal-100' : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {filteredIrodoriTotal}
               </span>
             </button>
 
+            <div className="flex items-center justify-between px-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>Pilih 1 atau beberapa bab</span>
+              {!isAllChapters ? (
+                <span className="font-bold text-teal-700 dark:text-teal-300 font-mono-num">
+                  {selectedChapters.length} dipilih
+                </span>
+              ) : null}
+            </div>
+
             <div
-              role="tablist"
-              aria-label="Daftar Bab Irodori"
-              className="max-h-[calc(100vh-22rem)] overflow-y-auto pr-1 space-y-3"
+              role="group"
+              aria-label="Daftar Bab Irodori (bisa pilih lebih dari satu)"
+              className="max-h-[calc(100vh-23rem)] overflow-y-auto pr-1 space-y-3"
             >
               {topicGroups.map(group => (
                 <div key={group.topicId} className="space-y-1.5">
@@ -309,34 +315,43 @@ export function Sidebar({
                     {group.topicId} · <span className="font-jp">{group.topicJp}</span>
                   </div>
                   {group.chapters.map(ch => {
-                    const active = chapterFilter === ch;
+                    const active = selectedChapters.includes(ch);
                     const meta = irodoriBook.chapters[ch];
                     return (
                       <button
                         key={ch}
                         type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => onSelectChapter(ch)}
-                        className={`w-full px-3 py-2 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500 ${
+                        id={`btnSidebarIrodoriChapter-${ch}`}
+                        aria-pressed={active}
+                        onClick={() => onToggleChapter(ch)}
+                        className={`w-full px-3 py-2 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-500 ${
                           active
-                            ? 'bg-slate-900/95 border-slate-900 text-white dark:bg-teal-600/95 dark:border-teal-500 dark:text-white'
+                            ? 'bg-teal-600/95 border-teal-600 text-white shadow-xs'
                             : 'bg-white/75 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
                         }`}
                       >
                         <span className="flex items-start gap-2 min-w-0">
-                          <span
-                            aria-hidden="true"
-                            className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5"
-                            style={{ backgroundColor: meta.dotColor }}
-                          />
+                          {active ? (
+                            <span
+                              aria-hidden="true"
+                              className="w-4 h-4 rounded-md bg-white/25 text-white inline-flex items-center justify-center shrink-0 mt-0.5"
+                            >
+                              <Check className="w-3 h-3 stroke-[3]" />
+                            </span>
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5"
+                              style={{ backgroundColor: meta.dotColor }}
+                            />
+                          )}
                           <span className="min-w-0">
                             <span className="block text-xs font-bold">
                               {meta.label} · {meta.idTitle}
                             </span>
                             <span
                               className={`block text-[11px] font-jp truncate ${
-                                active ? 'text-slate-300 dark:text-teal-100' : 'text-slate-500 dark:text-slate-400'
+                                active ? 'text-teal-100' : 'text-slate-500 dark:text-slate-400'
                               }`}
                             >
                               {meta.jpTitle}
@@ -345,7 +360,7 @@ export function Sidebar({
                         </span>
                         <span
                           className={`text-xs font-mono-num shrink-0 mt-0.5 ${
-                            active ? 'text-slate-300 dark:text-teal-100' : 'text-slate-500 dark:text-slate-400'
+                            active ? 'text-teal-100' : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
                           {chapterCounts.get(ch) ?? 0}
@@ -358,18 +373,31 @@ export function Sidebar({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1.5">
-            {activeChapterMeta ? (
+          <div className="hidden lg:block rounded-xl border border-white/75 dark:border-slate-700/70 bg-white/75 dark:bg-slate-900/70 backdrop-blur-md p-3 space-y-1.5">
+            {singleChapterMeta ? (
               <>
                 <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  {activeChapterMeta.label}: {activeChapterMeta.idTitle}
+                  {singleChapterMeta.label}: {singleChapterMeta.idTitle}
                 </div>
                 <div className="text-xs font-jp text-teal-700 dark:text-teal-300 font-semibold">
-                  {activeChapterMeta.jpTitle}
+                  {singleChapterMeta.jpTitle}
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Topik: {activeChapterMeta.topicId} ({activeChapterMeta.topicJp})
+                  Topik: {singleChapterMeta.topicId} ({singleChapterMeta.topicJp})
                 </div>
+              </>
+            ) : !isAllChapters ? (
+              <>
+                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  {formatIrodoriChapterScopeLabel(selectedChapters)}
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Menggabungkan {selectedChapters.length} bab ({selectedChaptersTotal} kosakata
+                  {irodoriKanjiScope !== 'all'
+                    ? ` · ${IRODORI_KANJI_SCOPE_META[irodoriKanjiScope].label}`
+                    : ''}
+                  ).
+                </p>
               </>
             ) : (
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">

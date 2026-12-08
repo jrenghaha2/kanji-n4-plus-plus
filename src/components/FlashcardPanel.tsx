@@ -18,6 +18,9 @@ import type {
   AppDatasetMode,
   CardStatusCategory,
   CardStatusSelection,
+  IrodoriBookConfig,
+  IrodoriChapterNumber,
+  IrodoriKanjiScope,
   KanjiEntry,
   LevelFilter,
 } from '../types/kanji';
@@ -25,13 +28,19 @@ import {
   type CardStatusCounts,
   formatSelectedStatusesLabel,
 } from '../utils/cardFilter';
+import { isAllIrodoriChapters } from '../utils/irodoriChapterSelection';
 import { getOutsideWhitelistKanji } from '../utils/irodoriKanjiFilter';
 import { speakJP } from '../utils/tts';
+import { IrodoriChapterPicker } from './IrodoriChapterPicker';
 import { ReibunText } from './ReibunText';
 
 interface FlashcardPanelProps {
   datasetMode?: AppDatasetMode;
   dataset?: readonly KanjiEntry[];
+  irodoriBook?: IrodoriBookConfig;
+  selectedChapters?: readonly IrodoriChapterNumber[];
+  chapterCounts?: Record<IrodoriChapterNumber, number>;
+  irodoriKanjiScope?: IrodoriKanjiScope;
   scopeLabel?: string;
   levelFilter: LevelFilter;
   order: number[];
@@ -47,6 +56,9 @@ interface FlashcardPanelProps {
   levelMasteredCount: number;
   sessionHardCount: number;
   sessionNewMaster: number;
+  onToggleChapter?: (chapter: IrodoriChapterNumber) => void;
+  onSelectChapters?: (chapters: readonly IrodoriChapterNumber[]) => void;
+  onSelectAllChapters?: () => void;
   onFlip: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -67,6 +79,10 @@ interface FlashcardPanelProps {
 export function FlashcardPanel({
   datasetMode = 'n4',
   dataset = KANJI,
+  irodoriBook,
+  selectedChapters = [],
+  chapterCounts,
+  irodoriKanjiScope = 'all',
   scopeLabel,
   levelFilter,
   order,
@@ -82,6 +98,9 @@ export function FlashcardPanel({
   levelMasteredCount,
   sessionHardCount,
   sessionNewMaster,
+  onToggleChapter,
+  onSelectChapters,
+  onSelectAllChapters,
   onFlip,
   onPrev,
   onNext,
@@ -224,8 +243,29 @@ export function FlashcardPanel({
       ? 'Belum ada data'
       : 'Belum ada kartu di filter ini';
 
+  const hasRestrictedChapters =
+    datasetMode === 'irodori' && !isAllIrodoriChapters(selectedChapters);
+
   return (
     <section aria-label="Mode Kartu Flashcard" className="space-y-4">
+      {datasetMode === 'irodori' &&
+      irodoriBook &&
+      chapterCounts &&
+      onToggleChapter &&
+      onSelectChapters &&
+      onSelectAllChapters ? (
+        <IrodoriChapterPicker
+          irodoriBook={irodoriBook}
+          selectedChapters={selectedChapters}
+          chapterCounts={chapterCounts}
+          irodoriKanjiScope={irodoriKanjiScope}
+          totalMatchingKotoba={statusCounts.all}
+          onToggleChapter={onToggleChapter}
+          onSelectChapters={onSelectChapters}
+          onSelectAllChapters={onSelectAllChapters}
+        />
+      ) : null}
+
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <span
@@ -360,6 +400,15 @@ export function FlashcardPanel({
               >
                 Tampilkan semua kartu
               </button>
+            ) : total === 0 && hasRestrictedChapters && onSelectAllChapters ? (
+              <button
+                type="button"
+                id="btnShowAllChaptersEmpty"
+                onClick={onSelectAllChapters}
+                className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-500"
+              >
+                Tampilkan semua bab (1–18)
+              </button>
             ) : (
               <>
                 {sessionHardCount > 0 ? (
@@ -399,14 +448,24 @@ export function FlashcardPanel({
                   flipped ? 'pointer-events-none' : 'pointer-events-auto'
                 }`}
               >
-                {isAdvancedKanji ? (
-                  <span
-                    title={`Kanji di luar daftar acuan N4/JFT: ${outsideWhitelistKanji.join('、')}`}
-                    className="absolute top-3.5 left-3.5 z-10 pointer-events-none inline-flex items-center px-2.5 py-1 rounded-lg border border-violet-200 dark:border-violet-700/80 bg-violet-50 dark:bg-violet-950/80 text-violet-800 dark:text-violet-200 text-[11px] sm:text-xs font-bold whitespace-nowrap"
-                  >
-                    Kanji Lanjutan
-                  </span>
-                ) : null}
+                <div className="absolute top-3.5 left-3.5 z-10 pointer-events-none flex flex-wrap items-center gap-1.5">
+                  {datasetMode === 'irodori' && currentItem?.chapter ? (
+                    <span
+                      id="flashcardFrontChapterBadge"
+                      className="inline-flex items-center px-2.5 py-1 rounded-lg border border-teal-200/80 dark:border-teal-700/70 bg-teal-50/85 dark:bg-teal-950/75 text-teal-800 dark:text-teal-200 text-[11px] sm:text-xs font-bold whitespace-nowrap"
+                    >
+                      Bab {currentItem.chapter}
+                    </span>
+                  ) : null}
+                  {isAdvancedKanji ? (
+                    <span
+                      title={`Kanji di luar daftar acuan N4/JFT: ${outsideWhitelistKanji.join('、')}`}
+                      className="inline-flex items-center px-2.5 py-1 rounded-lg border border-violet-200 dark:border-violet-700/80 bg-violet-50 dark:bg-violet-950/80 text-violet-800 dark:text-violet-200 text-[11px] sm:text-xs font-bold whitespace-nowrap"
+                    >
+                      Kanji Lanjutan
+                    </span>
+                  ) : null}
+                </div>
                 <div
                   role="button"
                   tabIndex={flipped ? -1 : 0}

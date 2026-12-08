@@ -32,7 +32,8 @@ import type {
   CardStatusCategory,
   CardStatusSelection,
   IrodoriBookId,
-  IrodoriChapterFilter,
+  IrodoriChapterNumber,
+  IrodoriChapterSelection,
   IrodoriKanjiScope,
   KanjiEntry,
   LevelFilter,
@@ -46,6 +47,16 @@ import {
   shuffleItems,
   toggleCardStatusSelection,
 } from './utils/cardFilter';
+import {
+  countKotobaPerChapter,
+  formatIrodoriChapterScopeLabel,
+  isAllIrodoriChapters,
+  isSameIrodoriChapterSelection,
+  matchesIrodoriChapters,
+  normalizeIrodoriChapterSelection,
+  toIrodoriChapterSelectionFilter,
+  toggleIrodoriChapterSelection,
+} from './utils/irodoriChapterSelection';
 import {
   IRODORI_KANJI_SCOPE_META,
   countIrodoriKanjiScopes,
@@ -65,7 +76,9 @@ export default function App() {
   const [irodoriBookId, setIrodoriBookId] = useState<IrodoriBookId>('dasar1');
   const [activeTab, setActiveTab] = useState<AppTab>('card');
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('all');
-  const [chapterFilter, setChapterFilter] = useState<IrodoriChapterFilter>('all');
+  const [selectedIrodoriChapters, setSelectedIrodoriChapters] = useState<IrodoriChapterNumber[]>(
+    []
+  );
   const [irodoriKanjiScope, setIrodoriKanjiScope] = useState<IrodoriKanjiScope>('all');
 
   const [selectedStatuses, setSelectedStatuses] = useState<CardStatusCategory[]>([]);
@@ -167,13 +180,17 @@ export default function App() {
     datasetMode === 'irodori' ? activeIrodoriProgress.hard : hardSet;
   const activeValidIds =
     datasetMode === 'irodori' ? activeIrodoriBook.validIds : VALID_KANJI_IDS;
+  const activeIrodoriChapterSelection: IrodoriChapterSelection = useMemo(
+    () => toIrodoriChapterSelectionFilter(selectedIrodoriChapters),
+    [selectedIrodoriChapters]
+  );
+  const activeIrodoriChapterLabel = useMemo(
+    () => formatIrodoriChapterScopeLabel(selectedIrodoriChapters),
+    [selectedIrodoriChapters]
+  );
   const activeScopeLabel =
     datasetMode === 'irodori'
-      ? `${
-          chapterFilter === 'all'
-            ? 'Semua Bab (1–18)'
-            : activeIrodoriBook.chapters[chapterFilter].label
-        }${
+      ? `${activeIrodoriChapterLabel}${
           irodoriKanjiScope !== 'all'
             ? ` · ${IRODORI_KANJI_SCOPE_META[irodoriKanjiScope].label}`
             : ''
@@ -265,7 +282,7 @@ export default function App() {
       mode: AppDatasetMode,
       bookId: IrodoriBookId,
       lv: LevelFilter,
-      ch: IrodoriChapterFilter,
+      chSelection: IrodoriChapterSelection,
       kanjiScope: IrodoriKanjiScope,
       stSelection: CardStatusSelection,
       mSet: Set<string>,
@@ -276,7 +293,7 @@ export default function App() {
         mode === 'irodori' && kanjiScope !== 'all'
           ? (item: KanjiEntry) => matchesIrodoriKanjiScope(item, kanjiScope)
           : undefined;
-      const pool = getPoolIndices(lv, ds, mode === 'irodori' ? ch : undefined, entryFilter);
+      const pool = getPoolIndices(lv, ds, mode === 'irodori' ? chSelection : undefined, entryFilter);
       return filterCardIndices(pool, ds, stSelection, mSet, hSet);
     },
     []
@@ -293,13 +310,19 @@ export default function App() {
         datasetMode,
         irodoriBookId,
         lv,
-        chapterFilter,
+        activeIrodoriChapterSelection,
         irodoriKanjiScope,
         stSelection,
         mSet,
         hSet
       ),
-    [computeCardPoolFor, datasetMode, irodoriBookId, chapterFilter, irodoriKanjiScope]
+    [
+      computeCardPoolFor,
+      datasetMode,
+      irodoriBookId,
+      activeIrodoriChapterSelection,
+      irodoriKanjiScope,
+    ]
   );
 
   const rebuildOrder = useCallback(
@@ -361,17 +384,24 @@ export default function App() {
     return (item: KanjiEntry) => matchesIrodoriKanjiScope(item, irodoriKanjiScope);
   }, [datasetMode, irodoriKanjiScope]);
 
+  const irodoriChapterCounts = useMemo(
+    () => countKotobaPerChapter(activeIrodoriBook.data, irodoriKanjiScope),
+    [activeIrodoriBook.data, irodoriKanjiScope]
+  );
+
   const irodoriKanjiScopeCounts = useMemo(() => {
     const scopeEntries =
-      activeTab !== 'quiz' && chapterFilter !== 'all'
-        ? activeIrodoriBook.data.filter(it => it.chapter === chapterFilter)
+      activeTab !== 'quiz' && !isAllIrodoriChapters(selectedIrodoriChapters)
+        ? activeIrodoriBook.data.filter(it =>
+            matchesIrodoriChapters(it.chapter, selectedIrodoriChapters)
+          )
         : activeIrodoriBook.data;
     return countIrodoriKanjiScopes(scopeEntries);
-  }, [activeIrodoriBook.data, activeTab, chapterFilter]);
+  }, [activeIrodoriBook.data, activeTab, selectedIrodoriChapters]);
 
   const irodoriKanjiContextLabel =
-    activeTab !== 'quiz' && chapterFilter !== 'all'
-      ? activeIrodoriBook.chapters[chapterFilter].label
+    activeTab !== 'quiz' && !isAllIrodoriChapters(selectedIrodoriChapters)
+      ? activeIrodoriChapterLabel
       : undefined;
 
   const levelIndices = useMemo(
@@ -379,10 +409,16 @@ export default function App() {
       getPoolIndices(
         levelFilter,
         activeDataset,
-        datasetMode === 'irodori' ? chapterFilter : undefined,
+        datasetMode === 'irodori' ? activeIrodoriChapterSelection : undefined,
         activeIrodoriEntryFilter
       ),
-    [levelFilter, activeDataset, datasetMode, chapterFilter, activeIrodoriEntryFilter]
+    [
+      levelFilter,
+      activeDataset,
+      datasetMode,
+      activeIrodoriChapterSelection,
+      activeIrodoriEntryFilter,
+    ]
   );
   const cardStatusCounts = useMemo(
     () => countCardStatuses(levelIndices, activeDataset, activeMastered, activeHardSet),
@@ -416,7 +452,7 @@ export default function App() {
       nextMode,
       irodoriBookId,
       levelFilter,
-      chapterFilter,
+      activeIrodoriChapterSelection,
       irodoriKanjiScope,
       selectedStatuses,
       nextM,
@@ -431,7 +467,7 @@ export default function App() {
     computeCardPoolFor,
     irodoriBookId,
     levelFilter,
-    chapterFilter,
+    activeIrodoriChapterSelection,
     irodoriKanjiScope,
     selectedStatuses,
     rebuildOrder,
@@ -442,7 +478,7 @@ export default function App() {
     (nextBookId: IrodoriBookId) => {
       if (nextBookId === irodoriBookId && datasetMode === 'irodori') return;
       setIrodoriBookId(nextBookId);
-      setChapterFilter('all');
+      setSelectedIrodoriChapters([]);
       const nextBookProgress = irodoriProgress[nextBookId];
       const nextPool = computeCardPoolFor(
         'irodori',
@@ -477,7 +513,7 @@ export default function App() {
         'n4',
         irodoriBookId,
         nextLevel,
-        chapterFilter,
+        activeIrodoriChapterSelection,
         irodoriKanjiScope,
         selectedStatuses,
         mastered,
@@ -489,7 +525,7 @@ export default function App() {
       levelFilter,
       computeCardPoolFor,
       irodoriBookId,
-      chapterFilter,
+      activeIrodoriChapterSelection,
       irodoriKanjiScope,
       selectedStatuses,
       mastered,
@@ -499,15 +535,16 @@ export default function App() {
     ]
   );
 
-  const handleSelectChapter = useCallback(
-    (nextChapter: IrodoriChapterFilter) => {
-      if (nextChapter === chapterFilter) return;
-      setChapterFilter(nextChapter);
+  const applyIrodoriChapterSelection = useCallback(
+    (nextChapters: readonly IrodoriChapterNumber[]) => {
+      const normalized = normalizeIrodoriChapterSelection(nextChapters);
+      if (isSameIrodoriChapterSelection(normalized, selectedIrodoriChapters)) return;
+      setSelectedIrodoriChapters(normalized);
       const nextPool = computeCardPoolFor(
         'irodori',
         irodoriBookId,
         levelFilter,
-        nextChapter,
+        toIrodoriChapterSelectionFilter(normalized),
         irodoriKanjiScope,
         selectedStatuses,
         activeIrodoriProgress.mastered,
@@ -516,7 +553,7 @@ export default function App() {
       rebuildOrder(nextPool, shuffleOn);
     },
     [
-      chapterFilter,
+      selectedIrodoriChapters,
       computeCardPoolFor,
       irodoriBookId,
       levelFilter,
@@ -528,6 +565,18 @@ export default function App() {
     ]
   );
 
+  const handleToggleIrodoriChapter = useCallback(
+    (chapter: IrodoriChapterNumber) => {
+      const next = toggleIrodoriChapterSelection(selectedIrodoriChapters, chapter);
+      applyIrodoriChapterSelection(next);
+    },
+    [selectedIrodoriChapters, applyIrodoriChapterSelection]
+  );
+
+  const handleSelectAllIrodoriChapters = useCallback(() => {
+    applyIrodoriChapterSelection([]);
+  }, [applyIrodoriChapterSelection]);
+
   const handleSelectIrodoriKanjiScope = useCallback(
     (nextScope: IrodoriKanjiScope) => {
       if (nextScope === irodoriKanjiScope) return;
@@ -536,7 +585,7 @@ export default function App() {
         'irodori',
         irodoriBookId,
         levelFilter,
-        chapterFilter,
+        activeIrodoriChapterSelection,
         nextScope,
         selectedStatuses,
         activeIrodoriProgress.mastered,
@@ -549,7 +598,7 @@ export default function App() {
       computeCardPoolFor,
       irodoriBookId,
       levelFilter,
-      chapterFilter,
+      activeIrodoriChapterSelection,
       selectedStatuses,
       activeIrodoriProgress,
       rebuildOrder,
@@ -891,11 +940,12 @@ export default function App() {
               activeTab={activeTab}
               userRole={canAccessAdminPanel ? userRole : 'user'}
               levelFilter={levelFilter}
-              chapterFilter={chapterFilter}
+              selectedChapters={selectedIrodoriChapters}
               irodoriKanjiScope={irodoriKanjiScope}
               onSelectTab={setActiveTab}
               onSelectLevel={handleSelectLevel}
-              onSelectChapter={handleSelectChapter}
+              onToggleChapter={handleToggleIrodoriChapter}
+              onSelectAllChapters={handleSelectAllIrodoriChapters}
             />
 
             <div className="min-w-0">
@@ -934,6 +984,10 @@ export default function App() {
                 <FlashcardPanel
                   datasetMode={datasetMode}
                   dataset={activeDataset}
+                  irodoriBook={datasetMode === 'irodori' ? activeIrodoriBook : undefined}
+                  selectedChapters={selectedIrodoriChapters}
+                  chapterCounts={irodoriChapterCounts}
+                  irodoriKanjiScope={irodoriKanjiScope}
                   scopeLabel={activeScopeLabel}
                   levelFilter={levelFilter}
                   order={order}
@@ -949,6 +1003,9 @@ export default function App() {
                   levelMasteredCount={levelMasteredCount}
                   sessionHardCount={sessionHard.size}
                   sessionNewMaster={sessionNewMaster}
+                  onToggleChapter={handleToggleIrodoriChapter}
+                  onSelectChapters={applyIrodoriChapterSelection}
+                  onSelectAllChapters={handleSelectAllIrodoriChapters}
                   onFlip={() => setFlipped(f => !f)}
                   onPrev={() => {
                     if (pos > 0) {
@@ -980,7 +1037,7 @@ export default function App() {
                   datasetMode={datasetMode}
                   irodoriBook={activeIrodoriBook}
                   levelFilter={levelFilter}
-                  chapterFilter={chapterFilter}
+                  chapterFilter={activeIrodoriChapterSelection}
                   irodoriKanjiScope={irodoriKanjiScope}
                   mastered={activeMastered}
                   hardSet={activeHardSet}
@@ -993,7 +1050,7 @@ export default function App() {
                   datasetMode={datasetMode}
                   irodoriBook={activeIrodoriBook}
                   levelFilter={levelFilter}
-                  chapterFilter={chapterFilter}
+                  chapterFilter={activeIrodoriChapterSelection}
                   irodoriKanjiScope={irodoriKanjiScope}
                   modalOpen={anyModalOpen}
                   showReibunFurigana={showReibunFurigana}
