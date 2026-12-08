@@ -96,12 +96,13 @@ export function QuizResultView({
                       {rec.item.r && rec.item.r !== rec.item.k ? ` (${rec.item.r})` : ''} —{' '}
                       <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{rec.item.m}</span> ·
                       Jawabanmu:{' '}
-                      <span className="text-rose-700 dark:text-rose-400 font-semibold">
-                        {rec.type === 'k2r'
-                          ? rec.chosen.r
-                          : rec.type === 'k2m'
-                            ? rec.chosen.m
-                            : rec.chosen.k}
+                      <span className="text-rose-700 dark:text-rose-400 font-semibold font-jp">
+                        {rec.chosenLabel ||
+                          (rec.type === 'k2r'
+                            ? rec.chosen.r
+                            : rec.type === 'k2m'
+                              ? rec.chosen.m
+                              : rec.chosen.k)}
                       </span>
                     </p>
                   )}

@@ -6,8 +6,11 @@ import {
   IRODORI_KANJI_SCOPE_ORDER,
 } from '../utils/irodoriKanjiFilter';
 
+import type { IrodoriBookChaptersMap } from '../utils/irodoriChapterSelection';
+
 interface IrodoriBookMenuProps {
   selectedBookId: IrodoriBookId;
+  bookChapters?: IrodoriBookChaptersMap;
   onSelectBook: (bookId: IrodoriBookId) => void;
   kanjiScope: IrodoriKanjiScope;
   kanjiScopeCounts: Record<IrodoriKanjiScope, number>;
@@ -17,6 +20,7 @@ interface IrodoriBookMenuProps {
 
 export function IrodoriBookMenu({
   selectedBookId,
+  bookChapters,
   onSelectBook,
   kanjiScope,
   kanjiScopeCounts,
@@ -25,6 +29,10 @@ export function IrodoriBookMenu({
 }: IrodoriBookMenuProps) {
   const activeBook = IRODORI_BOOKS[selectedBookId];
   const hasBookData = activeBook.data.length > 0;
+  const activeBookCount = bookChapters
+    ? IRODORI_BOOK_ORDER.filter(id => bookChapters[id].length > 0).length
+    : 1;
+  const isCrossBook = activeBookCount > 1;
 
   return (
     <section
@@ -42,7 +50,9 @@ export function IrodoriBookMenu({
               Pilih Buku Irodori
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-              Seri buku JF Irodori · Pemula, Dasar 1, dan Dasar 2
+              {isCrossBook
+                ? 'Mode lintas buku aktif · gabungkan bab dari Pemula, Dasar 1 & Dasar 2'
+                : 'Seri buku JF Irodori · bisa gabungkan bab lintas buku'}
             </p>
           </div>
         </div>
@@ -56,6 +66,7 @@ export function IrodoriBookMenu({
             const book = IRODORI_BOOKS[bookId];
             const active = selectedBookId === bookId;
             const hasData = book.data.length > 0;
+            const chosenCount = bookChapters ? bookChapters[bookId].length : 0;
 
             return (
               <button
@@ -71,21 +82,34 @@ export function IrodoriBookMenu({
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50 hover:bg-white/60 dark:hover:bg-slate-700/60'
                 }`}
               >
-                <span className="text-xs sm:text-sm font-bold whitespace-nowrap">
-                  {book.shortLabel}
+                <span className="text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1">
+                  <span>{book.shortLabel}</span>
+                  {chosenCount > 0 && isCrossBook ? (
+                    <span className="px-1.5 py-0.5 rounded-md bg-teal-100 dark:bg-teal-900/70 text-teal-800 dark:text-teal-200 text-[10px] font-mono-num leading-none">
+                      {chosenCount}
+                    </span>
+                  ) : null}
                 </span>
                 <span
                   className={`text-[10px] sm:text-[11px] font-medium font-mono-num whitespace-nowrap ${
                     hasData
                       ? active
                         ? 'text-teal-700 dark:text-teal-300'
-                        : 'text-slate-500 dark:text-slate-400'
+                        : chosenCount > 0 && isCrossBook
+                          ? 'text-teal-700 dark:text-teal-300 font-semibold'
+                          : 'text-slate-500 dark:text-slate-400'
                       : active
                         ? 'text-amber-700 dark:text-amber-400'
                         : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
-                  {hasData ? `${book.data.length} kata` : 'Belum ada data'}
+                  {hasData
+                    ? bookChapters && (isCrossBook || chosenCount < 18)
+                      ? chosenCount > 0
+                        ? `${chosenCount}/18 bab`
+                        : `${book.data.length} kata`
+                      : `${book.data.length} kata`
+                    : 'Belum ada data'}
                 </span>
               </button>
             );

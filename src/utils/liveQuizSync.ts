@@ -5,8 +5,17 @@ import type {
 } from '../types/admin';
 import type { QuizDatasetId, QuizModelKey } from '../types/kanji';
 import { analyzeSentenceBlank } from './morphology';
-import { ABC_LABELS, QTYPES, dispOf, resolvePromptHint } from './quizEngine';
-import { getQuizDatasetEntries, getQuizDatasetMap } from './quizHistorySync';
+import {
+  ABC_LABELS,
+  QTYPES,
+  buildFormattedQuizOptions,
+  resolvePromptHint,
+} from './quizEngine';
+import {
+  getAllIrodoriDatasetEntries,
+  getQuizDatasetEntries,
+  getQuizDatasetMap,
+} from './quizHistorySync';
 
 // Volumetric & regex boundaries synchronized verbatim with firebase-blueprint.json & firestore.rules
 export const QUIZ_CURRENT_TOKEN_MAX_LENGTH = 120;
@@ -150,7 +159,8 @@ export function decodeLiveQuizToken(
     return null;
   }
 
-  const dataset = getQuizDatasetEntries(datasetId);
+  const dataset =
+    datasetId === 'n4' ? getQuizDatasetEntries('n4') : getAllIrodoriDatasetEntries();
   const byId = getQuizDatasetMap(datasetId);
   const item = byId.get(itemId);
   if (!item) return null;
@@ -177,22 +187,28 @@ export function decodeLiveQuizToken(
 
   const promptSub = rawType === 'ex2k' && item.exi ? item.exi : undefined;
 
-  const options: DecodedLiveQuizOption[] = [];
-  for (let idx = 0; idx < optionIds.length; idx++) {
-    const optItem = byId.get(optionIds[idx]);
-    if (!optItem) continue;
-    options.push({
-      index: idx,
-      letter: ABC_LABELS[idx] ?? String(idx + 1),
-      itemId: optItem.id,
-      label: dispOf(optItem, rawType, exMeta),
-      itemK: optItem.k,
-      itemR: optItem.r,
-      itemM: optItem.m,
-      isCorrectOption: optItem.id === item.id,
-      isChosen: chosenIdx === idx,
-    });
-  }
+  const resolvedOptItems = optionIds
+    .map(optId => byId.get(optId))
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+  const formattedOptions = buildFormattedQuizOptions(
+    item,
+    rawType,
+    resolvedOptItems,
+    exMeta,
+    dataset
+  );
+
+  const options: DecodedLiveQuizOption[] = formattedOptions.map((opt, idx) => ({
+    index: idx,
+    letter: ABC_LABELS[idx] ?? String(idx + 1),
+    itemId: opt.item.id,
+    label: opt.label,
+    itemK: opt.item.k,
+    itemR: opt.item.r,
+    itemM: opt.item.m,
+    isCorrectOption: opt.item.id === item.id,
+    isChosen: chosenIdx === idx,
+  }));
 
   if (options.length === 0) return null;
 

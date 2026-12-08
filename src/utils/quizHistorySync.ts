@@ -13,7 +13,11 @@ import type {
 } from '../types/kanji';
 import { analyzeSentenceBlank } from './morphology';
 import { isValidFirebaseUid } from './progressSync';
-import { calculateQuizScore, dispOf, formatChapterSelectionLabel } from './quizEngine';
+import {
+  calculateQuizScore,
+  dispOf,
+  formatChapterSelectionLabel,
+} from './quizEngine';
 import { MAX_QUIZ_HISTORY } from './quizStats';
 
 // Volumetric & regex boundaries synchronized verbatim with firebase-blueprint.json & firestore.rules
@@ -61,6 +65,8 @@ const VALID_MODES = new Set<QuizTypeChoice>([
 ]);
 
 const datasetMapCache = new Map<QuizDatasetId, ReadonlyMap<string, KanjiEntry>>();
+let allIrodoriEntriesCache: readonly KanjiEntry[] | null = null;
+let allIrodoriMapCache: ReadonlyMap<string, KanjiEntry> | null = null;
 
 export interface QuizHistorySyncPayload {
   uid: string;
@@ -77,7 +83,33 @@ export function getQuizDatasetEntries(datasetId: QuizDatasetId): readonly KanjiE
   return IRODORI_BOOKS[datasetId].data;
 }
 
+export function getAllIrodoriDatasetEntries(): readonly KanjiEntry[] {
+  if (!allIrodoriEntriesCache) {
+    allIrodoriEntriesCache = [
+      ...IRODORI_BOOKS.pemula.data,
+      ...IRODORI_BOOKS.dasar1.data,
+      ...IRODORI_BOOKS.dasar2.data,
+    ];
+  }
+  return allIrodoriEntriesCache;
+}
+
+export function getAllIrodoriDatasetMap(): ReadonlyMap<string, KanjiEntry> {
+  if (!allIrodoriMapCache) {
+    const map = new Map<string, KanjiEntry>();
+    for (const entry of getAllIrodoriDatasetEntries()) {
+      map.set(entry.id, entry);
+    }
+    allIrodoriMapCache = map;
+  }
+  return allIrodoriMapCache;
+}
+
 export function getQuizDatasetMap(datasetId: QuizDatasetId): ReadonlyMap<string, KanjiEntry> {
+  if (datasetId !== 'n4') {
+    // Disjoint ID prefixes (irp*, ir*, ir2_*) let any Irodori book resolve cross-book quiz items seamlessly.
+    return getAllIrodoriDatasetMap();
+  }
   const cached = datasetMapCache.get(datasetId);
   if (cached) return cached;
   const map = new Map<string, KanjiEntry>();
@@ -382,7 +414,9 @@ export function decodeQuizSessionCompact(
 
       const chosenItem = isCorrect ? item : rawChosenId ? byId.get(rawChosenId) : undefined;
       const chosenLabel = chosenItem
-        ? dispOf(chosenItem, type, exMeta)
+        ? isCorrect
+          ? expectedLabel
+          : dispOf(chosenItem, type, exMeta)
         : isCorrect
           ? expectedLabel
           : '—';

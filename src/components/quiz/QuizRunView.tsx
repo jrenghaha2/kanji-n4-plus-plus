@@ -252,28 +252,51 @@ export function QuizRunView({
               <div className="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
                 Pilihanmu
               </div>
-              <div className="text-slate-900 dark:text-slate-50">
-                <strong className="font-jp text-base text-rose-800 dark:text-rose-300">
-                  {wrongFeedback.chosenLabel}
-                </strong>
-                {wrongFeedback.type === 'k2m' ? (
-                  <span className="font-jp text-slate-600 dark:text-slate-300">
-                    {' '}
-                    ← {wrongFeedback.chosen.k}
-                    {wrongFeedback.chosen.r && wrongFeedback.chosen.r !== wrongFeedback.chosen.k
-                      ? ` (${wrongFeedback.chosen.r})`
-                      : ''}
-                  </span>
-                ) : wrongFeedback.chosen.r && wrongFeedback.chosen.r !== wrongFeedback.chosenLabel ? (
-                  <span className="font-jp text-slate-600 dark:text-slate-300"> ({wrongFeedback.chosen.r})</span>
-                ) : null}
-              </div>
-              {wrongFeedback.type !== 'k2m' ? (
-                <div className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm">
-                  Artinya:{' '}
-                  <span className="font-medium text-slate-800 dark:text-slate-100">{wrongFeedback.chosen.m}</span>
-                </div>
-              ) : null}
+              {(() => {
+                const isAdaptedDistractor =
+                  (wrongFeedback.type === 'k2r' &&
+                    wrongFeedback.chosenLabel !== wrongFeedback.chosen.r) ||
+                  (wrongFeedback.type === 'r2k' &&
+                    wrongFeedback.chosenLabel !== wrongFeedback.chosen.k);
+                return (
+                  <>
+                    <div className="text-slate-900 dark:text-slate-50">
+                      <strong className="font-jp text-base text-rose-800 dark:text-rose-300">
+                        {wrongFeedback.chosenLabel}
+                      </strong>
+                      {isAdaptedDistractor ? null : wrongFeedback.type === 'k2m' ? (
+                        <span className="font-jp text-slate-600 dark:text-slate-300">
+                          {' '}
+                          ← {wrongFeedback.chosen.k}
+                          {wrongFeedback.chosen.r && wrongFeedback.chosen.r !== wrongFeedback.chosen.k
+                            ? ` (${wrongFeedback.chosen.r})`
+                            : ''}
+                        </span>
+                      ) : wrongFeedback.chosen.r &&
+                        wrongFeedback.chosen.r !== wrongFeedback.chosenLabel ? (
+                        <span className="font-jp text-slate-600 dark:text-slate-300">
+                          {' '}
+                          ({wrongFeedback.chosen.r})
+                        </span>
+                      ) : null}
+                    </div>
+                    {isAdaptedDistractor ? (
+                      <div className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm">
+                        {wrongFeedback.type === 'k2r'
+                          ? 'Bukan cara baca yang tepat untuk kanji ini.'
+                          : 'Bukan penulisan kanji yang tepat untuk cara baca ini.'}
+                      </div>
+                    ) : wrongFeedback.type !== 'k2m' ? (
+                      <div className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm">
+                        Artinya:{' '}
+                        <span className="font-medium text-slate-800 dark:text-slate-100">
+                          {wrongFeedback.chosen.m}
+                        </span>
+                      </div>
+                    ) : null}
+                  </>
+                );
+              })()}
             </div>
           </div>
 

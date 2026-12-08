@@ -17,6 +17,15 @@ import {
   matchTemplateSurface,
   stripEdgeTildes,
 } from './morphology';
+import {
+  type VisibleKanaSkeleton,
+  adaptK2RLabel,
+  adaptR2KLabel,
+  computeAffixSimilarityBonus,
+  extractVisibleKanaSkeleton,
+  matchesK2RSkeleton,
+  matchesR2KSkeleton,
+} from './quizAffix';
 
 export interface QuizModelMeta {
   key: QuizModelKey;
@@ -827,6 +836,15 @@ interface DatasetCollisionIndex {
 }
 
 const datasetIndexCache = new WeakMap<readonly KanjiEntry[], DatasetCollisionIndex>();
+const skeletonCache = new WeakMap<KanjiEntry, VisibleKanaSkeleton>();
+
+export function getEntrySkeleton(item: KanjiEntry): VisibleKanaSkeleton {
+  const cached = skeletonCache.get(item);
+  if (cached) return cached;
+  const skel = extractVisibleKanaSkeleton(item.k, item.r);
+  skeletonCache.set(item, skel);
+  return skel;
+}
 
 function getDatasetCollisionIndex(dataset: readonly KanjiEntry[]): DatasetCollisionIndex {
   const cached = datasetIndexCache.get(dataset);
@@ -924,6 +942,8 @@ export function pickDistractors(
 
   const checkMeaning = key === 'k2m' || key === 'm2k' || key === 'ex2k';
   const targetScript = classifyScript(targetDisp);
+  const targetSkel = getEntrySkeleton(item);
+  const targetWordMeta = getWordMeta(item);
 
   const isEligibleBase = (candidate: KanjiEntry): boolean => {
     if (candidate.id === item.id) return false;
@@ -985,6 +1005,9 @@ export function pickDistractors(
     const minLen = Math.max(1, Math.min(targetDisp.length, candDisp.length));
     const maxLen = Math.max(targetDisp.length, candDisp.length);
     const lenRatio = maxLen / minLen;
+    const candSkel = getEntrySkeleton(it);
+    const candWordMeta = getWordMeta(it);
+    const samePosBonus = candWordMeta.subPos === targetWordMeta.subPos ? 1 : 0;
 
     let s = isSameLevel ? 100 : 0;
 
@@ -994,6 +1017,8 @@ export function pickDistractors(
         lenDiff * 2.4 -
         (lenRatio > 1.5 && lenDiff >= 3 ? 12 : 0);
       s +=
+        computeAffixSimilarityBonus(it, key, targetSkel, candSkel) +
+        samePosBonus * 5 +
         lengthScore +
         formatParityScore(targetDisp, candDisp) +
         sharedEndingBonus(targetDisp, candDisp) +
@@ -1005,6 +1030,8 @@ export function pickDistractors(
         lenDiff * 2.4 -
         (lenRatio > 1.5 && lenDiff >= 3 ? 12 : 0);
       s +=
+        computeAffixSimilarityBonus(it, key, targetSkel, candSkel) +
+        samePosBonus * 5 +
         lengthScore +
         formatParityScore(targetDisp, candDisp) +
         sharedEndingBonus(targetDisp, candDisp) +
@@ -1018,6 +1045,8 @@ export function pickDistractors(
         lenDiff * 2.2 -
         (lenRatio > 1.5 && lenDiff >= 3 ? 12 : 0);
       s +=
+        samePosBonus * 12 +
+        computeAffixSimilarityBonus(it, key, targetSkel, candSkel) +
         lengthScore +
         scriptScore +
         formatParityScore(targetDisp, candDisp) +
@@ -1025,8 +1054,7 @@ export function pickDistractors(
         sharedKanji(item.k, it.k) * 1.5 +
         (it.dif === item.dif ? 0.5 : 0);
     } else if (key === 'ex2k' && exMeta) {
-      const itMeta = getWordMeta(it);
-      const exactSubPos = itMeta.subPos === exMeta.subPos;
+      const exactSubPos = candWordMeta.subPos === exMeta.subPos;
       const compatible = isCompatibleForBlank(it, exMeta);
       const candScript = classifyScript(candDisp);
       const scriptScore = candScript === targetScript ? 3.5 : -3.5;
@@ -1040,17 +1068,19 @@ export function pickDistractors(
         lengthScore +
         scriptScore +
         formatParityScore(targetDisp, candDisp) +
+        sharedEndingBonus(targetDisp, candDisp) +
         sharedKanji(item.k, it.k) * 1.8 +
         kanaSim(item.r, it.r) +
         (it.dif === item.dif ? 0.5 : 0);
     } else {
-      // k2m: strongly match meaning length & punctuation/parenthesis style so long explanations
-      // or parenthesized notes never stand out as obvious giveaways.
+      // k2m: strongly match POS, meaning length & punctuation/parenthesis style so long explanations,
+      // wrong word classes, or parenthesized notes never stand out as obvious giveaways.
       const lengthScore =
         (lenDiff <= 4 ? 4.5 : lenDiff <= 8 ? 2.0 : 0) -
         lenDiff * 0.65 -
         (lenRatio > 1.75 && lenDiff >= 7 ? 10 : 0);
       s +=
+        samePosBonus * 11 +
         lengthScore +
         formatParityScore(targetDisp, candDisp) +
         (it.dif === item.dif ? 0.5 : 0) +
@@ -1059,13 +1089,36 @@ export function pickDistractors(
     return s + rng() * 0.6;
   };
 
-  // Build tiered pools balancing scope isolation, grammatical compatibility, and length plausibility:
-  // - In chapter-scoped quizzes (Irodori), borrowing plausible same-length distractors from other
-  //   chapters of the same book beats showing 1 long phrase against 3 short words from a small chapter.
+  // Build tiered pools balancing affix/okurigana parity, scope isolation, grammatical compatibility,
+  // and length plausibility:
+  // - For k2r and r2k, prioritize real entries that share the exact visible kana skeleton (prefix,
+  //   internal kana, trailing okurigana) first so okurigana never gives away the answer.
   // - In JLPT N4 difficulty-filtered quizzes (Easy/Medium/Hard), keep strict level isolation first
-  //   (only crossing levels if an ex2k rare subPos lacks enough candidates, e.g. Hard na-adjectives).
+  //   (all sameLevelAll tiers precede cross-level fallbacks).
   const isChapterScoped = chapterFilter !== undefined;
   const isPlausible = (it: KanjiEntry) => isLengthPlausible(targetDisp, dispOf(it, key, exMeta), key);
+  const isExactAffix = (it: KanjiEntry): boolean => {
+    if (key === 'k2r') {
+      return targetSkel.hasVisibleKana
+        ? matchesK2RSkeleton(it.r, targetSkel)
+        : !getEntrySkeleton(it).hasVisibleKana;
+    }
+    if (key === 'r2k') {
+      return targetSkel.hasVisibleKana
+        ? matchesR2KSkeleton(it.k, targetSkel)
+        : !getEntrySkeleton(it).hasVisibleKana;
+    }
+    return false;
+  };
+  const isTrailAffix = (it: KanjiEntry): boolean => {
+    if (key === 'k2r') {
+      return Boolean(targetSkel.trailReading) && it.r.endsWith(targetSkel.trailReading);
+    }
+    if (key === 'r2k') {
+      return Boolean(targetSkel.trailRaw) && it.k.endsWith(targetSkel.trailRaw);
+    }
+    return false;
+  };
 
   const tiers: KanjiEntry[][] =
     key === 'ex2k' && exMeta
@@ -1107,23 +1160,66 @@ export function pickDistractors(
             sameFilterCrossChapter,
             otherFilterFallback,
           ]
-      : isChapterScoped
-        ? entryFilter
-          ? [
+      : key === 'k2r' || key === 'r2k'
+        ? isChapterScoped
+          ? entryFilter
+            ? [
+                sameLevelAll.filter(it => isExactAffix(it) && isPlausible(it)),
+                sameFilterCrossChapter.filter(it => isExactAffix(it) && isPlausible(it)),
+                sameLevelAll.filter(isExactAffix),
+                sameFilterCrossChapter.filter(isExactAffix),
+                sameLevelAll.filter(it => isTrailAffix(it) && isPlausible(it)),
+                sameFilterCrossChapter.filter(it => isTrailAffix(it) && isPlausible(it)),
+                sameLevelAll.filter(isPlausible),
+                sameFilterCrossChapter.filter(isPlausible),
+                sameLevelAll,
+                sameFilterCrossChapter,
+                otherFilterFallback.filter(it => isExactAffix(it) && isPlausible(it)),
+                otherFilterFallback.filter(isPlausible),
+                otherFilterFallback,
+              ]
+            : [
+                sameLevelAll.filter(it => isExactAffix(it) && isPlausible(it)),
+                crossLevelAll.filter(it => isExactAffix(it) && isPlausible(it)),
+                sameLevelAll.filter(isExactAffix),
+                crossLevelAll.filter(isExactAffix),
+                sameLevelAll.filter(it => isTrailAffix(it) && isPlausible(it)),
+                crossLevelAll.filter(it => isTrailAffix(it) && isPlausible(it)),
+                sameLevelAll.filter(isPlausible),
+                crossLevelAll.filter(isPlausible),
+                sameLevelAll,
+                crossLevelAll,
+              ]
+          : [
+              // Strict N4 level isolation: exhaust sameLevelAll affix tiers before any cross-level pool
+              sameLevelAll.filter(it => isExactAffix(it) && isPlausible(it)),
+              sameLevelAll.filter(isExactAffix),
+              sameLevelAll.filter(it => isTrailAffix(it) && isPlausible(it)),
+              sameLevelAll.filter(isTrailAffix),
               sameLevelAll.filter(isPlausible),
-              sameFilterCrossChapter.filter(isPlausible),
               sameLevelAll,
+              sameFilterCrossChapter.filter(it => isExactAffix(it) && isPlausible(it)),
               sameFilterCrossChapter,
-              otherFilterFallback.filter(isPlausible),
+              otherFilterFallback.filter(it => isExactAffix(it) && isPlausible(it)),
               otherFilterFallback,
             ]
-          : [
-              sameLevelAll.filter(isPlausible),
-              crossLevelAll.filter(isPlausible),
-              sameLevelAll,
-              crossLevelAll,
-            ]
-        : [sameLevelAll, sameFilterCrossChapter, otherFilterFallback];
+        : isChapterScoped
+          ? entryFilter
+            ? [
+                sameLevelAll.filter(isPlausible),
+                sameFilterCrossChapter.filter(isPlausible),
+                sameLevelAll,
+                sameFilterCrossChapter,
+                otherFilterFallback.filter(isPlausible),
+                otherFilterFallback,
+              ]
+            : [
+                sameLevelAll.filter(isPlausible),
+                crossLevelAll.filter(isPlausible),
+                sameLevelAll,
+                crossLevelAll,
+              ]
+          : [sameLevelAll, sameFilterCrossChapter, otherFilterFallback];
 
   const seenLabels = new Set<string>([targetDisp]);
   const seenIds = new Set<string>([item.id]);
@@ -1203,6 +1299,63 @@ export function resolvePromptHint(
   return undefined;
 }
 
+/**
+ * Deterministically formats option display labels for a question's ordered option items.
+ * Preserves real distractor labels whenever they already match the target's visible kana
+ * skeleton, and deterministically adapts k2r/r2k distractor labels when fewer than 3 real
+ * entries share an uncommon prefix/internal-kana/okurigana pattern.
+ *
+ * Shared by both `makeQuestion` and `decodeLiveQuizToken` so students and live admin
+ * monitoring always render identical A–D option labels.
+ */
+export function buildFormattedQuizOptions(
+  targetItem: KanjiEntry,
+  typeKey: QuizModelKey,
+  orderedOptionItems: readonly KanjiEntry[],
+  exMeta: SentenceBlank | null,
+  dataset: readonly KanjiEntry[] = KANJI
+): QuizOption[] {
+  const targetLabel = dispOf(targetItem, typeKey, exMeta);
+  if (typeKey !== 'k2r' && typeKey !== 'r2k') {
+    return orderedOptionItems.map(optItem => ({
+      item: optItem,
+      label: dispOf(optItem, typeKey, exMeta),
+    }));
+  }
+
+  const targetSkel = getEntrySkeleton(targetItem);
+  if (!targetSkel.hasVisibleKana) {
+    return orderedOptionItems.map(optItem => ({
+      item: optItem,
+      label: dispOf(optItem, typeKey, exMeta),
+    }));
+  }
+
+  const index = getDatasetCollisionIndex(dataset);
+  const targetMeta = getEntryMeta(targetItem, index);
+  const forbiddenSet = new Set<string>();
+  if (typeKey === 'k2r') {
+    if (targetMeta.normR) forbiddenSet.add(targetMeta.normR);
+    index.sameKReadings.get(targetMeta.normK)?.forEach(r => forbiddenSet.add(r));
+  } else {
+    if (targetMeta.normK) forbiddenSet.add(targetMeta.normK);
+    index.sameRKs.get(targetMeta.normR)?.forEach(k => forbiddenSet.add(k));
+  }
+
+  const usedLabels = new Set<string>([targetLabel]);
+  return orderedOptionItems.map(optItem => {
+    if (optItem.id === targetItem.id) {
+      return { item: optItem, label: targetLabel };
+    }
+    const label =
+      typeKey === 'k2r'
+        ? adaptK2RLabel(optItem, targetItem, targetSkel, usedLabels, forbiddenSet)
+        : adaptR2KLabel(optItem, targetItem, targetSkel, usedLabels, forbiddenSet);
+    usedLabels.add(label);
+    return { item: optItem, label };
+  });
+}
+
 export function makeQuestion(
   item: KanjiEntry,
   typeKey: QuizModelKey,
@@ -1224,10 +1377,8 @@ export function makeQuestion(
     chapterFilter,
     entryFilter
   );
-  const options: QuizOption[] = shuffled([item, ...distractors], rng).map(optItem => ({
-    item: optItem,
-    label: dispOf(optItem, typeKey, exMeta),
-  }));
+  const orderedOptions = shuffled([item, ...distractors], rng);
+  const options = buildFormattedQuizOptions(item, typeKey, orderedOptions, exMeta, dataset);
   const promptHint = resolvePromptHint(item, typeKey, dataset);
 
   return {

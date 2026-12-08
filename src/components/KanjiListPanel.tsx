@@ -11,15 +11,15 @@ import {
   Shuffle,
   Volume2,
 } from 'lucide-react';
-import { IRODORI_BOOKS } from '../data/irodoriBooks';
+import { IRODORI_BOOKS, IRODORI_BOOK_ORDER } from '../data/irodoriBooks';
 import { IRODORI_CHAPTER_NUMBERS } from '../data/irodoriShared';
 import { KANJI, LEVELS } from '../data/kanjiData';
 import type {
   AppDatasetMode,
   CardStatusCategory,
   IrodoriBookConfig,
+  IrodoriBookId,
   IrodoriChapterNumber,
-  IrodoriChapterSelection,
   IrodoriKanjiScope,
   KanjiEntry,
   LevelFilter,
@@ -33,18 +33,20 @@ import {
   toggleCardStatusSelection,
 } from '../utils/cardFilter';
 import {
-  getOutsideWhitelistKanji,
-  matchesIrodoriKanjiScope,
-} from '../utils/irodoriKanjiFilter';
-import { matchesChapterSelection } from '../utils/quizEngine';
+  type IrodoriBookChaptersMap,
+  buildCombinedIrodoriEntries,
+  getIrodoriBookIdFromEntryId,
+  isCrossBookSelection,
+} from '../utils/irodoriChapterSelection';
+import { getOutsideWhitelistKanji } from '../utils/irodoriKanjiFilter';
 import { speakJP } from '../utils/tts';
 import { ReibunText } from './ReibunText';
 
 interface KanjiListPanelProps {
   datasetMode?: AppDatasetMode;
   irodoriBook?: IrodoriBookConfig;
+  bookChapters?: IrodoriBookChaptersMap;
   levelFilter: LevelFilter;
-  chapterFilter?: IrodoriChapterSelection;
   irodoriKanjiScope?: IrodoriKanjiScope;
   mastered: Set<string>;
   hardSet: Set<string>;
@@ -54,8 +56,8 @@ interface KanjiListPanelProps {
 export function KanjiListPanel({
   datasetMode = 'n4',
   irodoriBook = IRODORI_BOOKS.dasar1,
+  bookChapters,
   levelFilter,
-  chapterFilter = 'all',
   irodoriKanjiScope = 'all',
   mastered,
   hardSet,
@@ -67,19 +69,25 @@ export function KanjiListPanel({
   const [shuffledIdOrder, setShuffledIdOrder] = useState<string[]>([]);
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
 
+  const crossBook = Boolean(bookChapters && isCrossBookSelection(bookChapters));
+
   const baseFilteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const source = datasetMode === 'irodori' ? irodoriBook.data : KANJI;
+    const source: readonly KanjiEntry[] =
+      datasetMode === 'irodori'
+        ? bookChapters
+          ? buildCombinedIrodoriEntries(bookChapters, irodoriKanjiScope)
+          : irodoriBook.data
+        : KANJI;
 
     return source.filter(it => {
-      if (datasetMode === 'irodori') {
-        if (!matchesChapterSelection(it.chapter, chapterFilter)) return false;
-        if (!matchesIrodoriKanjiScope(it, irodoriKanjiScope)) return false;
-      } else {
+      if (datasetMode !== 'irodori') {
         if (levelFilter !== 'all' && it.dif !== levelFilter) return false;
       }
 
       if (!q) return true;
+      const itemBookId = datasetMode === 'irodori' ? getIrodoriBookIdFromEntryId(it.id) : null;
+      const bookLabel = itemBookId ? IRODORI_BOOKS[itemBookId].shortLabel.toLowerCase() : '';
       const chapterLabel = it.chapter ? `bab ${it.chapter}` : '';
       return (
         it.k.toLowerCase().includes(q) ||
@@ -88,10 +96,11 @@ export function KanjiListPanel({
         it.exi.toLowerCase().includes(q) ||
         (it.romaji?.toLowerCase().includes(q) ?? false) ||
         (it.subSection?.toLowerCase().includes(q) ?? false) ||
-        chapterLabel.includes(q)
+        chapterLabel.includes(q) ||
+        bookLabel.includes(q)
       );
     });
-  }, [datasetMode, irodoriBook.data, levelFilter, chapterFilter, irodoriKanjiScope, query]);
+  }, [datasetMode, bookChapters, irodoriBook.data, levelFilter, irodoriKanjiScope, query]);
 
   const statusCounts = useMemo(
     () => countItemStatuses(baseFilteredItems, mastered, hardSet),
@@ -157,19 +166,47 @@ export function KanjiListPanel({
 
   const groupedByChapter = useMemo(() => {
     if (datasetMode !== 'irodori' || shuffleOn) return [];
-    const map = new Map<IrodoriChapterNumber, KanjiEntry[]>();
+    const buckets = new Map<string, { bookId: IrodoriBookId; chapter: IrodoriChapterNumber; items: KanjiEntry[] }>();
     for (const item of displayedItems) {
       if (!item.chapter) continue;
-      const arr = map.get(item.chapter);
-      if (arr) arr.push(item);
-      else map.set(item.chapter, [item]);
+      const bId = getIrodoriBookIdFromEntryId(item.id) ?? irodoriBook.id;
+      const key = `${bId}-${item.chapter}`;
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        buckets.set(key, { bookId: bId, chapter: item.chapter, items: [item] });
+      }
     }
-    return IRODORI_CHAPTER_NUMBERS.map(ch => ({
-      chapter: ch,
-      meta: irodoriBook.chapters[ch],
-      items: map.get(ch) ?? [],
-    })).filter(g => g.items.length > 0);
-  }, [datasetMode, shuffleOn, irodoriBook.chapters, displayedItems]);
+
+    const ordered: {
+      key: string;
+      bookId: IrodoriBookId;
+      bookShortLabel: string;
+      chapter: IrodoriChapterNumber;
+      meta: IrodoriBookConfig['chapters'][IrodoriChapterNumber];
+      items: KanjiEntry[];
+    }[] = [];
+
+    for (const bId of IRODORI_BOOK_ORDER) {
+      const bookCfg = IRODORI_BOOKS[bId];
+      for (const ch of IRODORI_CHAPTER_NUMBERS) {
+        const key = `${bId}-${ch}`;
+        const bucket = buckets.get(key);
+        if (bucket && bucket.items.length > 0) {
+          ordered.push({
+            key,
+            bookId: bId,
+            bookShortLabel: bookCfg.shortLabel,
+            chapter: ch,
+            meta: bookCfg.chapters[ch],
+            items: bucket.items,
+          });
+        }
+      }
+    }
+    return ordered;
+  }, [datasetMode, shuffleOn, irodoriBook.id, displayedItems]);
 
   const toggleOpen = (id: string) => {
     setOpenIds(prev => {
@@ -230,7 +267,14 @@ export function KanjiListPanel({
               <div className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
                 {datasetMode === 'irodori' ? (
                   <span className="truncate max-w-full">
-                    {item.subSection ?? (item.chapter ? `Bab ${item.chapter}` : '')}
+                    {(() => {
+                      const itemBookId = getIrodoriBookIdFromEntryId(item.id);
+                      const prefix =
+                        crossBook && itemBookId
+                          ? `${IRODORI_BOOKS[itemBookId].shortLabel} · `
+                          : '';
+                      return `${prefix}${item.subSection ?? (item.chapter ? `Bab ${item.chapter}` : '')}`;
+                    })()}
                   </span>
                 ) : (
                   <span>{LEVELS[item.dif].label}</span>
@@ -517,8 +561,8 @@ export function KanjiListPanel({
         <div className="space-y-6" id="kanjiList">
           {groupedByChapter.map(group => (
             <section
-              key={group.chapter}
-              aria-label={`${group.meta.label}: ${group.meta.idTitle}`}
+              key={group.key}
+              aria-label={`${group.bookShortLabel} ${group.meta.label}: ${group.meta.idTitle}`}
               className="space-y-3"
             >
               <div className="rounded-2xl border border-white/80 dark:border-slate-700/70 bg-white/78 dark:bg-slate-900/72 backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-2">
@@ -529,8 +573,15 @@ export function KanjiListPanel({
                     style={{ backgroundColor: group.meta.dotColor }}
                   />
                   <div className="min-w-0">
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50">
-                      {group.meta.label} · {group.meta.idTitle}
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 flex flex-wrap items-center gap-1.5">
+                      {crossBook ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/70 border border-teal-200 dark:border-teal-700/80 text-teal-800 dark:text-teal-200 text-[11px] font-bold">
+                          {group.bookShortLabel}
+                        </span>
+                      ) : null}
+                      <span>
+                        {group.meta.label} · {group.meta.idTitle}
+                      </span>
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       <span className="font-jp font-semibold text-teal-700 dark:text-teal-300">

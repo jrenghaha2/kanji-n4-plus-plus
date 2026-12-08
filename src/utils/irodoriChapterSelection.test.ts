@@ -139,3 +139,108 @@ test('multi-chapter selection combines accurately with Irodori Kanji scope filte
   assert.ok(pool.every(idx => matchesIrodoriKanjiScope(dasar2[idx], 'jft')));
   assert.ok(pool.every(idx => matchesIrodoriChapters(dasar2[idx].chapter, picked)));
 });
+
+test('cross-book Irodori selection combines Dasar 1 Bab 7-18 and Dasar 2 Bab 1-2 cleanly', async () => {
+  const {
+    buildCombinedIrodoriEntries,
+    clearBookInMap,
+    countKotobaPerChapterAllBooks,
+    createSingleBookChaptersMap,
+    formatCrossBookSelectionLabel,
+    getActiveIrodoriBookIds,
+    getIrodoriBookIdFromEntryId,
+    getTotalSelectedChaptersCount,
+    isCrossBookSelection,
+    partitionIrodoriProgressByBook,
+    setBookChaptersInMap,
+    toggleChapterInBookMap,
+    unionIrodoriProgress,
+  } = await import('./irodoriChapterSelection');
+  const { buildQuizSession } = await import('./quizEngine');
+
+  // Start with default Dasar 1 (all 18 chapters), then set Dasar 1 -> Bab 7-18 and Dasar 2 -> Bab 1-2
+  const initial = createSingleBookChaptersMap('dasar1');
+  assert.equal(isCrossBookSelection(initial), false);
+  assert.equal(getTotalSelectedChaptersCount(initial), 18);
+
+  const dasar1Tail: IrodoriChapterNumber[] = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+  const step1 = setBookChaptersInMap(initial, 'dasar1', dasar1Tail);
+  const step2 = toggleChapterInBookMap(toggleChapterInBookMap(step1, 'dasar2', 1), 'dasar2', 2);
+
+  assert.equal(isCrossBookSelection(step2), true);
+  assert.deepEqual(getActiveIrodoriBookIds(step2), ['dasar1', 'dasar2']);
+  assert.equal(getTotalSelectedChaptersCount(step2), 14);
+  assert.equal(
+    formatCrossBookSelectionLabel(step2, true),
+    'Dasar 1: Bab 7–18 + Dasar 2: Bab 1–2'
+  );
+
+  // Combined entries match exact per-book chapter counts
+  const countsAll = countKotobaPerChapterAllBooks('all');
+  const expectedDasar1 = dasar1Tail.reduce((acc, ch) => acc + countsAll.dasar1[ch], 0);
+  const expectedDasar2 = countsAll.dasar2[1] + countsAll.dasar2[2];
+  const combined = buildCombinedIrodoriEntries(step2, 'all');
+  assert.equal(combined.length, expectedDasar1 + expectedDasar2);
+
+  // Every entry belongs strictly to Dasar 1 Bab 7-18 or Dasar 2 Bab 1-2
+  for (const entry of combined) {
+    const bId = getIrodoriBookIdFromEntryId(entry.id);
+    assert.ok(bId === 'dasar1' || bId === 'dasar2');
+    assert.ok(entry.chapter !== undefined && step2[bId].includes(entry.chapter));
+  }
+
+  // Progress union & partition round-trips losslessly across all 3 books
+  const perBookProgress = {
+    pemula: { mastered: new Set([IRODORI_BOOKS.pemula.data[0].id]), hard: new Set<string>() },
+    dasar1: {
+      mastered: new Set([combined[0].id]),
+      hard: new Set([combined[1].id]),
+    },
+    dasar2: {
+      mastered: new Set<string>(),
+      hard: new Set([combined[combined.length - 1].id]),
+    },
+  };
+  const unioned = unionIrodoriProgress(perBookProgress);
+  assert.equal(unioned.mastered.size, 2);
+  assert.equal(unioned.hard.size, 2);
+
+  const partitioned = partitionIrodoriProgressByBook(unioned.mastered, unioned.hard);
+  assert.deepEqual([...partitioned.pemula.mastered], [...perBookProgress.pemula.mastered]);
+  assert.deepEqual([...partitioned.dasar1.mastered], [...perBookProgress.dasar1.mastered]);
+  assert.deepEqual([...partitioned.dasar1.hard], [...perBookProgress.dasar1.hard]);
+  assert.deepEqual([...partitioned.dasar2.hard], [...perBookProgress.dasar2.hard]);
+
+  // Clearing Dasar 2 reverts cleanly to single-book Dasar 1 selection
+  const cleared = clearBookInMap(step2, 'dasar2');
+  assert.equal(isCrossBookSelection(cleared), false);
+  assert.deepEqual(getActiveIrodoriBookIds(cleared), ['dasar1']);
+
+  // Cross-book quiz session generates questions strictly from selected chapters across both books
+  const allIrodori = [
+    ...IRODORI_BOOKS.pemula.data,
+    ...IRODORI_BOOKS.dasar1.data,
+    ...IRODORI_BOOKS.dasar2.data,
+  ];
+  const session = buildQuizSession(
+    'all',
+    'k2r',
+    40,
+    allIrodori,
+    () => 0.42,
+    'all',
+    item => {
+      const bId = getIrodoriBookIdFromEntryId(item.id);
+      return Boolean(bId && item.chapter !== undefined && step2[bId].includes(item.chapter));
+    }
+  );
+  assert.equal(session.length, 40);
+  const seenBooks = new Set(session.map(q => getIrodoriBookIdFromEntryId(q.item.id)));
+  assert.ok(seenBooks.has('dasar1') && seenBooks.has('dasar2'));
+  for (const q of session) {
+    const bId = getIrodoriBookIdFromEntryId(q.item.id);
+    assert.ok(bId && q.item.chapter !== undefined && step2[bId].includes(q.item.chapter));
+    assert.equal(q.options.length, 4);
+    assert.equal(new Set(q.options.map(o => o.label)).size, 4);
+  }
+});

@@ -13,8 +13,10 @@ import type {
   LevelFilter,
 } from '../types/kanji';
 import {
-  formatIrodoriChapterScopeLabel,
-  isAllIrodoriChapters,
+  type IrodoriBookChaptersMap,
+  formatCrossBookSelectionLabel,
+  getTotalSelectedChaptersCount,
+  isCrossBookSelection,
 } from '../utils/irodoriChapterSelection';
 import {
   IRODORI_KANJI_SCOPE_META,
@@ -28,12 +30,13 @@ interface SidebarProps {
   activeTab: AppTab;
   userRole?: UserRole;
   levelFilter: LevelFilter;
-  selectedChapters: readonly IrodoriChapterNumber[];
+  bookChapters: IrodoriBookChaptersMap;
   irodoriKanjiScope?: IrodoriKanjiScope;
+  totalMatchingKotoba?: number;
   onSelectTab: (tab: AppTab) => void;
   onSelectLevel: (level: LevelFilter) => void;
-  onToggleChapter: (chapter: IrodoriChapterNumber) => void;
-  onSelectAllChapters: () => void;
+  onToggleChapter: (bookId: IrodoriBookConfig['id'], chapter: IrodoriChapterNumber) => void;
+  onSelectAllBookChapters: (bookId: IrodoriBookConfig['id']) => void;
 }
 
 export function Sidebar({
@@ -42,12 +45,13 @@ export function Sidebar({
   activeTab,
   userRole = 'user',
   levelFilter,
-  selectedChapters,
+  bookChapters,
   irodoriKanjiScope = 'all',
+  totalMatchingKotoba,
   onSelectTab,
   onSelectLevel,
   onToggleChapter,
-  onSelectAllChapters,
+  onSelectAllBookChapters,
 }: SidebarProps) {
   const levelKeys: LevelFilter[] = ['all', ...LEVEL_KEYS];
   const counts: Record<LevelFilter, number> = useMemo(
@@ -104,13 +108,17 @@ export function Sidebar({
       : []),
   ];
 
-  const isAllChapters = isAllIrodoriChapters(selectedChapters);
+  const selectedChapters = bookChapters[irodoriBook.id];
+  const isAllBookChapters = selectedChapters.length === IRODORI_CHAPTER_NUMBERS.length;
+  const crossBook = isCrossBookSelection(bookChapters);
+  const totalSelectedChapters = getTotalSelectedChaptersCount(bookChapters);
+  const crossBookSummaryLabel = formatCrossBookSelectionLabel(bookChapters, crossBook);
   const singleChapterMeta =
-    selectedChapters.length === 1 ? irodoriBook.chapters[selectedChapters[0]] : null;
+    !crossBook && selectedChapters.length === 1 ? irodoriBook.chapters[selectedChapters[0]] : null;
   const selectedChaptersTotal = useMemo(() => {
-    if (isAllChapters) return filteredIrodoriTotal;
+    if (totalMatchingKotoba !== undefined) return totalMatchingKotoba;
     return selectedChapters.reduce((sum, ch) => sum + (chapterCounts.get(ch) ?? 0), 0);
-  }, [isAllChapters, filteredIrodoriTotal, selectedChapters, chapterCounts]);
+  }, [totalMatchingKotoba, selectedChapters, chapterCounts]);
   const hasIrodoriData = irodoriBook.data.length > 0;
 
   return (
@@ -214,30 +222,30 @@ export function Sidebar({
           {activeTab === 'list' ? (
             <div className="lg:hidden space-y-2">
               <div className="flex items-center justify-between gap-2 px-0.5">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Filter Bab ({formatIrodoriChapterScopeLabel(selectedChapters)})
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">
+                  Filter Bab ({crossBookSummaryLabel})
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  bisa pilih &gt;1 bab
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                  {irodoriBook.shortLabel}
                 </span>
               </div>
 
               <div
                 role="group"
-                aria-label="Filter Bab Irodori (bisa pilih lebih dari satu)"
+                aria-label={`Filter Bab ${irodoriBook.label}`}
                 className="flex gap-1.5 overflow-x-auto pb-1"
               >
                 <button
                   type="button"
-                  aria-pressed={isAllChapters}
-                  onClick={onSelectAllChapters}
+                  aria-pressed={isAllBookChapters}
+                  onClick={() => onSelectAllBookChapters(irodoriBook.id)}
                   className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                    isAllChapters
+                    isAllBookChapters
                       ? 'bg-teal-600 border-teal-600 text-white'
                       : 'bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                   }`}
                 >
-                  <span>Semua</span>
+                  <span>Semua {irodoriBook.shortLabel}</span>
                   <span className="font-mono-num opacity-80">{filteredIrodoriTotal}</span>
                 </button>
                 {IRODORI_CHAPTER_NUMBERS.map(ch => {
@@ -248,7 +256,7 @@ export function Sidebar({
                       key={ch}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => onToggleChapter(ch)}
+                      onClick={() => onToggleChapter(irodoriBook.id, ch)}
                       className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                         active
                           ? 'bg-teal-600 border-teal-600 text-white'
@@ -277,18 +285,18 @@ export function Sidebar({
             <button
               type="button"
               id="btnIrodoriAllChapters"
-              aria-pressed={isAllChapters}
-              onClick={onSelectAllChapters}
+              aria-pressed={isAllBookChapters}
+              onClick={() => onSelectAllBookChapters(irodoriBook.id)}
               className={`w-full min-h-[42px] px-3.5 py-2 rounded-xl border text-sm font-semibold inline-flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-500 ${
-                isAllChapters
+                isAllBookChapters
                   ? 'bg-slate-900/95 border-slate-900 text-white dark:bg-teal-600/95 dark:border-teal-500 dark:text-white'
                   : 'bg-white/75 dark:bg-slate-900/68 backdrop-blur-md border-slate-200/80 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80'
               }`}
             >
-              <span>Semua Bab (1–18)</span>
+              <span>Semua Bab {irodoriBook.shortLabel}</span>
               <span
                 className={`text-xs font-mono-num ${
-                  isAllChapters ? 'text-slate-300 dark:text-teal-100' : 'text-slate-500 dark:text-slate-400'
+                  isAllBookChapters ? 'text-slate-300 dark:text-teal-100' : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {filteredIrodoriTotal}
@@ -296,17 +304,15 @@ export function Sidebar({
             </button>
 
             <div className="flex items-center justify-between px-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              <span>Pilih 1 atau beberapa bab</span>
-              {!isAllChapters ? (
-                <span className="font-bold text-teal-700 dark:text-teal-300 font-mono-num">
-                  {selectedChapters.length} dipilih
-                </span>
-              ) : null}
+              <span>{irodoriBook.shortLabel} · pilih bab</span>
+              <span className="font-bold text-teal-700 dark:text-teal-300 font-mono-num">
+                {selectedChapters.length}/18
+              </span>
             </div>
 
             <div
               role="group"
-              aria-label="Daftar Bab Irodori (bisa pilih lebih dari satu)"
+              aria-label={`Daftar Bab ${irodoriBook.label}`}
               className="max-h-[calc(100vh-23rem)] overflow-y-auto pr-1 space-y-3"
             >
               {topicGroups.map(group => (
@@ -323,7 +329,7 @@ export function Sidebar({
                         type="button"
                         id={`btnSidebarIrodoriChapter-${ch}`}
                         aria-pressed={active}
-                        onClick={() => onToggleChapter(ch)}
+                        onClick={() => onToggleChapter(irodoriBook.id, ch)}
                         className={`w-full px-3 py-2 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-500 ${
                           active
                             ? 'bg-teal-600/95 border-teal-600 text-white shadow-xs'
@@ -377,7 +383,7 @@ export function Sidebar({
             {singleChapterMeta ? (
               <>
                 <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  {singleChapterMeta.label}: {singleChapterMeta.idTitle}
+                  {irodoriBook.shortLabel} · {singleChapterMeta.label}: {singleChapterMeta.idTitle}
                 </div>
                 <div className="text-xs font-jp text-teal-700 dark:text-teal-300 font-semibold">
                   {singleChapterMeta.jpTitle}
@@ -386,27 +392,21 @@ export function Sidebar({
                   Topik: {singleChapterMeta.topicId} ({singleChapterMeta.topicJp})
                 </div>
               </>
-            ) : !isAllChapters ? (
+            ) : (
               <>
                 <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  {formatIrodoriChapterScopeLabel(selectedChapters)}
+                  {crossBookSummaryLabel}
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Menggabungkan {selectedChapters.length} bab ({selectedChaptersTotal} kosakata
-                  {irodoriKanjiScope !== 'all'
-                    ? ` · ${IRODORI_KANJI_SCOPE_META[irodoriKanjiScope].label}`
-                    : ''}
-                  ).
+                  {totalSelectedChapters > 0
+                    ? `Menggabungkan ${totalSelectedChapters} bab (${selectedChaptersTotal} kosakata${
+                        irodoriKanjiScope !== 'all'
+                          ? ` · ${IRODORI_KANJI_SCOPE_META[irodoriKanjiScope].label}`
+                          : ''
+                      }).`
+                    : 'Pilih minimal 1 bab untuk menampilkan kosakata.'}
                 </p>
               </>
-            ) : (
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Menampilkan seluruh 18 bab {irodoriBook.label} ({filteredIrodoriTotal} kosakata
-                {irodoriKanjiScope !== 'all'
-                  ? ` · ${IRODORI_KANJI_SCOPE_META[irodoriKanjiScope].label}`
-                  : ' & kanji'}
-                ).
-              </p>
             )}
             {irodoriBook.pdfPath ? (
               <a
@@ -416,7 +416,7 @@ export function Sidebar({
                 className="pt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:text-teal-800 dark:hover:text-teal-200 hover:underline"
               >
                 <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Buka Daftar Kosakata Resmi (PDF)</span>
+                <span>Buka Daftar Kosakata {irodoriBook.shortLabel} (PDF)</span>
               </a>
             ) : null}
           </div>

@@ -19,6 +19,7 @@ import type {
   QuizDatasetId,
   QuizSessionHistoryEntry,
 } from '../types/kanji';
+import { partitionIrodoriProgressByBook } from '../utils/irodoriChapterSelection';
 import {
   isBootstrapSuperAdminEmail,
   isValidUserRole,
@@ -978,29 +979,62 @@ export function useCloudProgressSync({
   );
 
   const applyProgressChange = useCallback(
-    (nextMastered: Set<string>, nextHard: Set<string>): boolean => {
+    (
+      nextMastered: Set<string>,
+      nextHard: Set<string>,
+      scopeBookId?: IrodoriBookId
+    ): boolean => {
       if (datasetMode === 'irodori') {
-        const cfg = IRODORI_BOOKS[irodoriBookId];
-        const clean = sanitizeIrodoriProgressLists(irodoriBookId, nextMastered, nextHard);
-        const cleanM = new Set(clean.mastered);
-        const cleanH = new Set(clean.hard);
-        const tx = commitScopedProgressTransaction(cfg.lsKey, cfg.hardKey, cleanM, cleanH);
-        if (!tx.ok) {
-          showToast('error', 'Penyimpanan Gagal', tx.error);
-          return false;
-        }
+        const targetBooks: readonly IrodoriBookId[] = scopeBookId
+          ? [scopeBookId]
+          : IRODORI_BOOK_ORDER;
+        const partitioned = scopeBookId
+          ? null
+          : partitionIrodoriProgressByBook(nextMastered, nextHard);
 
-        if (user) {
-          setStoredOwnerUid(user.uid);
-          if (user.emailVerified) {
-            void syncIrodoriBookToCloud(user.uid, irodoriBookId, cleanM, cleanH);
+        const updates: Partial<IrodoriProgressMap> = {};
+        let anyChanged = false;
+
+        for (const bookId of targetBooks) {
+          const cfg = IRODORI_BOOKS[bookId];
+          const rawM = partitioned ? partitioned[bookId].mastered : nextMastered;
+          const rawH = partitioned ? partitioned[bookId].hard : nextHard;
+          const clean = sanitizeIrodoriProgressLists(bookId, rawM, rawH);
+          const cleanM = new Set(clean.mastered);
+          const cleanH = new Set(clean.hard);
+
+          const cur = irodoriProgressRef.current[bookId];
+          if (
+            !scopeBookId &&
+            areSetsEqual(cleanM, cur.mastered) &&
+            areSetsEqual(cleanH, cur.hard)
+          ) {
+            continue;
           }
+
+          const tx = commitScopedProgressTransaction(cfg.lsKey, cfg.hardKey, cleanM, cleanH);
+          if (!tx.ok) {
+            showToast('error', 'Penyimpanan Gagal', tx.error);
+            return false;
+          }
+
+          if (user) {
+            setStoredOwnerUid(user.uid);
+            if (user.emailVerified) {
+              void syncIrodoriBookToCloud(user.uid, bookId, cleanM, cleanH);
+            }
+          }
+
+          updates[bookId] = { mastered: cleanM, hard: cleanH };
+          anyChanged = true;
         }
 
-        setIrodoriProgress(prev => ({
-          ...prev,
-          [irodoriBookId]: { mastered: cleanM, hard: cleanH },
-        }));
+        if (anyChanged) {
+          setIrodoriProgress(prev => ({
+            ...prev,
+            ...updates,
+          }));
+        }
         return true;
       }
 
@@ -1025,7 +1059,7 @@ export function useCloudProgressSync({
       setHardSet(cleanH);
       return true;
     },
-    [datasetMode, irodoriBookId, showToast, user, syncProgressToCloud, syncIrodoriBookToCloud]
+    [datasetMode, showToast, user, syncProgressToCloud, syncIrodoriBookToCloud]
   );
 
   const handleManualSync = useCallback(async () => {

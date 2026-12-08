@@ -13,12 +13,14 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import { IRODORI_BOOKS } from '../data/irodoriBooks';
 import { KANJI, LEVELS } from '../data/kanjiData';
 import type {
   AppDatasetMode,
   CardStatusCategory,
   CardStatusSelection,
   IrodoriBookConfig,
+  IrodoriBookId,
   IrodoriChapterNumber,
   IrodoriKanjiScope,
   KanjiEntry,
@@ -28,7 +30,12 @@ import {
   type CardStatusCounts,
   formatSelectedStatusesLabel,
 } from '../utils/cardFilter';
-import { isAllIrodoriChapters } from '../utils/irodoriChapterSelection';
+import {
+  type IrodoriBookChaptersMap,
+  getIrodoriBookIdFromEntryId,
+  getTotalSelectedChaptersCount,
+  isCrossBookSelection,
+} from '../utils/irodoriChapterSelection';
 import { getOutsideWhitelistKanji } from '../utils/irodoriKanjiFilter';
 import { speakJP } from '../utils/tts';
 import { IrodoriChapterPicker } from './IrodoriChapterPicker';
@@ -38,8 +45,8 @@ interface FlashcardPanelProps {
   datasetMode?: AppDatasetMode;
   dataset?: readonly KanjiEntry[];
   irodoriBook?: IrodoriBookConfig;
-  selectedChapters?: readonly IrodoriChapterNumber[];
-  chapterCounts?: Record<IrodoriChapterNumber, number>;
+  bookChapters?: IrodoriBookChaptersMap;
+  chapterCountsByBook?: Record<IrodoriBookId, Record<IrodoriChapterNumber, number>>;
   irodoriKanjiScope?: IrodoriKanjiScope;
   scopeLabel?: string;
   levelFilter: LevelFilter;
@@ -56,9 +63,14 @@ interface FlashcardPanelProps {
   levelMasteredCount: number;
   sessionHardCount: number;
   sessionNewMaster: number;
-  onToggleChapter?: (chapter: IrodoriChapterNumber) => void;
-  onSelectChapters?: (chapters: readonly IrodoriChapterNumber[]) => void;
-  onSelectAllChapters?: () => void;
+  onFocusBook?: (bookId: IrodoriBookId) => void;
+  onToggleChapter?: (bookId: IrodoriBookId, chapter: IrodoriChapterNumber) => void;
+  onSetBookChapters?: (
+    bookId: IrodoriBookId,
+    chapters: readonly IrodoriChapterNumber[]
+  ) => void;
+  onClearBook?: (bookId: IrodoriBookId) => void;
+  onResetToFocusedBookAll?: () => void;
   onFlip: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -80,8 +92,8 @@ export function FlashcardPanel({
   datasetMode = 'n4',
   dataset = KANJI,
   irodoriBook,
-  selectedChapters = [],
-  chapterCounts,
+  bookChapters,
+  chapterCountsByBook,
   irodoriKanjiScope = 'all',
   scopeLabel,
   levelFilter,
@@ -98,9 +110,11 @@ export function FlashcardPanel({
   levelMasteredCount,
   sessionHardCount,
   sessionNewMaster,
+  onFocusBook,
   onToggleChapter,
-  onSelectChapters,
-  onSelectAllChapters,
+  onSetBookChapters,
+  onClearBook,
+  onResetToFocusedBookAll,
   onFlip,
   onPrev,
   onNext,
@@ -227,42 +241,58 @@ export function FlashcardPanel({
   const onlyUnmarkedSelected =
     selectedStatuses.length === 1 && selectedStatuses[0] === 'unmarked';
 
-  const emptyMessage = isAllStatuses
-    ? 'Tidak ada kosakata yang cocok pada pilihan bab dan filter Kanji ini.'
-    : onlyUnmarkedSelected
-      ? `Semua ${nounLabel} di ${scopeNoun} sudah ditandai (hafal atau sulit)!`
-      : selectedStatuses.length === 1 && selectedStatuses[0] === 'hard'
-        ? `Belum ada ${nounLabel} sulit di ${scopeNoun}.`
-        : selectedStatuses.length === 1 && selectedStatuses[0] === 'mastered'
-          ? `Belum ada ${nounLabel} yang ditandai hafal di ${scopeNoun}.`
-          : `Belum ada ${nounLabel} pada filter ${activeFilterLabel} di ${scopeNoun}.`;
+  const totalSelectedChapters = bookChapters ? getTotalSelectedChaptersCount(bookChapters) : 0;
+  const crossBook = bookChapters ? isCrossBookSelection(bookChapters) : false;
+  const hasNoChaptersSelected = datasetMode === 'irodori' && totalSelectedChapters === 0;
+  const currentItemBookId =
+    datasetMode === 'irodori' && currentItem ? getIrodoriBookIdFromEntryId(currentItem.id) : null;
+  const currentItemBookShort = currentItemBookId ? IRODORI_BOOKS[currentItemBookId].shortLabel : '';
 
-  const emptyTitle = onlyUnmarkedSelected
-    ? 'Semua sudah ditandai!'
+  const emptyMessage = hasNoChaptersSelected
+    ? 'Pilih minimal 1 bab dari Pemula, Dasar 1, atau Dasar 2 untuk mulai belajar.'
     : isAllStatuses
-      ? 'Belum ada data'
-      : 'Belum ada kartu di filter ini';
+      ? 'Tidak ada kosakata yang cocok pada pilihan bab dan filter Kanji ini.'
+      : onlyUnmarkedSelected
+        ? `Semua ${nounLabel} di ${scopeNoun} sudah ditandai (hafal atau sulit)!`
+        : selectedStatuses.length === 1 && selectedStatuses[0] === 'hard'
+          ? `Belum ada ${nounLabel} sulit di ${scopeNoun}.`
+          : selectedStatuses.length === 1 && selectedStatuses[0] === 'mastered'
+            ? `Belum ada ${nounLabel} yang ditandai hafal di ${scopeNoun}.`
+            : `Belum ada ${nounLabel} pada filter ${activeFilterLabel} di ${scopeNoun}.`;
 
-  const hasRestrictedChapters =
-    datasetMode === 'irodori' && !isAllIrodoriChapters(selectedChapters);
+  const emptyTitle = hasNoChaptersSelected
+    ? 'Belum ada bab dipilih'
+    : onlyUnmarkedSelected
+      ? 'Semua sudah ditandai!'
+      : isAllStatuses
+        ? 'Belum ada data'
+        : 'Belum ada kartu di filter ini';
 
   return (
     <section aria-label="Mode Kartu Flashcard" className="space-y-4">
       {datasetMode === 'irodori' &&
       irodoriBook &&
-      chapterCounts &&
+      bookChapters &&
+      chapterCountsByBook &&
       onToggleChapter &&
-      onSelectChapters &&
-      onSelectAllChapters ? (
+      onSetBookChapters &&
+      onClearBook ? (
         <IrodoriChapterPicker
-          irodoriBook={irodoriBook}
-          selectedChapters={selectedChapters}
-          chapterCounts={chapterCounts}
+          idPrefix="flashcard"
+          title="Pilih Bab Kotoba"
+          accent="teal"
+          collapsible={true}
+          defaultExpanded={true}
+          focusedBookId={irodoriBook.id}
+          bookChapters={bookChapters}
+          chapterCountsByBook={chapterCountsByBook}
           irodoriKanjiScope={irodoriKanjiScope}
           totalMatchingKotoba={statusCounts.all}
+          onFocusBook={onFocusBook}
           onToggleChapter={onToggleChapter}
-          onSelectChapters={onSelectChapters}
-          onSelectAllChapters={onSelectAllChapters}
+          onSetBookChapters={onSetBookChapters}
+          onClearBook={onClearBook}
+          onResetToFocusedBookAll={onResetToFocusedBookAll}
         />
       ) : null}
 
@@ -391,7 +421,16 @@ export function FlashcardPanel({
           </p>
 
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
-            {total === 0 && !isAllStatuses ? (
+            {total === 0 && hasNoChaptersSelected && onResetToFocusedBookAll ? (
+              <button
+                type="button"
+                id="btnShowAllChaptersEmpty"
+                onClick={onResetToFocusedBookAll}
+                className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-500"
+              >
+                Tampilkan semua bab {irodoriBook?.shortLabel ?? ''}
+              </button>
+            ) : total === 0 && !isAllStatuses ? (
               <button
                 type="button"
                 id="btnShowAllCards"
@@ -400,14 +439,14 @@ export function FlashcardPanel({
               >
                 Tampilkan semua kartu
               </button>
-            ) : total === 0 && hasRestrictedChapters && onSelectAllChapters ? (
+            ) : total === 0 && onResetToFocusedBookAll ? (
               <button
                 type="button"
                 id="btnShowAllChaptersEmpty"
-                onClick={onSelectAllChapters}
+                onClick={onResetToFocusedBookAll}
                 className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-500"
               >
-                Tampilkan semua bab (1–18)
+                Tampilkan semua bab {irodoriBook?.shortLabel ?? '(1–18)'}
               </button>
             ) : (
               <>
@@ -454,7 +493,9 @@ export function FlashcardPanel({
                       id="flashcardFrontChapterBadge"
                       className="inline-flex items-center px-2.5 py-1 rounded-lg border border-teal-200/80 dark:border-teal-700/70 bg-teal-50/85 dark:bg-teal-950/75 text-teal-800 dark:text-teal-200 text-[11px] sm:text-xs font-bold whitespace-nowrap"
                     >
-                      Bab {currentItem.chapter}
+                      {crossBook && currentItemBookShort
+                        ? `${currentItemBookShort} · Bab ${currentItem.chapter}`
+                        : `Bab ${currentItem.chapter}`}
                     </span>
                   ) : null}
                   {isAdvancedKanji ? (
@@ -555,7 +596,7 @@ export function FlashcardPanel({
                   <span className="mt-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {currentItem
                       ? datasetMode === 'irodori' && currentItem.chapter
-                        ? `Bab ${currentItem.chapter}${currentItem.subSection ? ` · ${currentItem.subSection}` : ''}`
+                        ? `${currentItemBookShort ? `${currentItemBookShort} · ` : ''}Bab ${currentItem.chapter}${currentItem.subSection ? ` · ${currentItem.subSection}` : ''}`
                         : `${LEVELS[currentItem.dif].label} · N4`
                       : ''}
                     {currentItem && mastered.has(currentItem.id) ? ' · ✓ Hafal' : ''}

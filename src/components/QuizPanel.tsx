@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IRODORI_BOOKS } from '../data/irodoriBooks';
-import { IRODORI_CHAPTER_NUMBERS } from '../data/irodoriShared';
+import { IRODORI_BOOKS, IRODORI_BOOK_ORDER } from '../data/irodoriBooks';
 import { KANJI, LEVELS } from '../data/kanjiData';
 import type { LiveQuizQuestionSnapshot, QuizLiveState } from '../types/admin';
 import type {
   AppDatasetMode,
   IrodoriBookConfig,
+  IrodoriBookId,
   IrodoriChapterNumber,
-  IrodoriChapterSelection,
   IrodoriKanjiScope,
   KanjiEntry,
   LevelFilter,
@@ -20,13 +19,25 @@ import type {
   QuizTypeChoice,
 } from '../types/kanji';
 import {
+  type IrodoriBookChaptersMap,
+  clearBookInMap,
+  countKotobaPerChapterAllBooks,
+  createSingleBookChaptersMap,
+  formatCrossBookSelectionLabel,
+  getActiveIrodoriBookIds,
+  getIrodoriBookIdFromEntryId,
+  isCrossBookSelection,
+  isSameBookChaptersMap,
+  setBookChaptersInMap,
+  toggleChapterInBookMap,
+} from '../utils/irodoriChapterSelection';
+import {
   IRODORI_KANJI_SCOPE_META,
   matchesIrodoriKanjiScope,
 } from '../utils/irodoriKanjiFilter';
 import {
   buildQuizBank,
   buildQuizSession,
-  formatChapterSelectionLabel,
   getActiveTypeKeys,
   getPoolIndices,
 } from '../utils/quizEngine';
@@ -48,6 +59,10 @@ import {
   saveFuriganaPreference,
 } from './quiz/quizHelpers';
 
+const ALL_IRODORI_DATASET_ENTRIES: readonly KanjiEntry[] = IRODORI_BOOK_ORDER.flatMap(
+  id => IRODORI_BOOKS[id].data
+);
+
 export interface RecordQuizSessionInput {
   level: LevelFilter;
   scopeLabel?: string;
@@ -68,14 +83,23 @@ export interface QuizStartedEventInput {
 interface QuizPanelProps {
   datasetMode?: AppDatasetMode;
   irodoriBook?: IrodoriBookConfig;
+  bookChapters?: IrodoriBookChaptersMap;
+  chapterCountsByBook?: Record<IrodoriBookId, Record<IrodoriChapterNumber, number>>;
   levelFilter: LevelFilter;
-  chapterFilter?: IrodoriChapterSelection;
   irodoriKanjiScope?: IrodoriKanjiScope;
   modalOpen: boolean;
   showReibunFurigana?: boolean;
   quizHistory?: QuizSessionHistoryEntry[];
   cloudSyncEnabled?: boolean;
   quizHistorySyncing?: boolean;
+  onFocusBook?: (bookId: IrodoriBookId) => void;
+  onToggleChapter?: (bookId: IrodoriBookId, chapter: IrodoriChapterNumber) => void;
+  onSetBookChapters?: (
+    bookId: IrodoriBookId,
+    chapters: readonly IrodoriChapterNumber[]
+  ) => void;
+  onClearBook?: (bookId: IrodoriBookId) => void;
+  onResetToFocusedBookAll?: () => void;
   onRecordQuizSession?: (datasetId: QuizDatasetId, input: RecordQuizSessionInput) => void;
   onClearQuizHistory?: (datasetId: QuizDatasetId) => void;
   onQuizLiveStateChange?: (state: QuizLiveState | null) => void;
@@ -87,67 +111,82 @@ type QuizStage = 'setup' | 'run' | 'result';
 export function QuizPanel({
   datasetMode = 'n4',
   irodoriBook = IRODORI_BOOKS.dasar1,
+  bookChapters: controlledBookChapters,
+  chapterCountsByBook: providedChapterCountsByBook,
   levelFilter,
-  chapterFilter = 'all',
   irodoriKanjiScope = 'all',
   modalOpen,
   showReibunFurigana = false,
   quizHistory: controlledQuizHistory,
   cloudSyncEnabled = false,
   quizHistorySyncing = false,
+  onFocusBook,
+  onToggleChapter,
+  onSetBookChapters,
+  onClearBook,
+  onResetToFocusedBookAll,
   onRecordQuizSession,
   onClearQuizHistory,
   onQuizLiveStateChange,
   onQuizStarted,
 }: QuizPanelProps) {
-  const activeDataset = datasetMode === 'irodori' ? irodoriBook.data : KANJI;
-  const activeDatasetId: QuizDatasetId = datasetMode === 'irodori' ? irodoriBook.id : 'n4';
+  const [localBookChapters, setLocalBookChapters] = useState<IrodoriBookChaptersMap>(() =>
+    controlledBookChapters ?? createSingleBookChaptersMap(irodoriBook.id)
+  );
+  const effectiveBookChapters = controlledBookChapters ?? localBookChapters;
+
+  const isCrossBook =
+    datasetMode === 'irodori' && isCrossBookSelection(effectiveBookChapters);
+  const activeBookIds = useMemo(
+    () => (datasetMode === 'irodori' ? getActiveIrodoriBookIds(effectiveBookChapters) : []),
+    [datasetMode, effectiveBookChapters]
+  );
+
+  const primaryBookId: IrodoriBookId = useMemo(() => {
+    if (activeBookIds.length === 1) return activeBookIds[0];
+    if (activeBookIds.includes(irodoriBook.id)) return irodoriBook.id;
+    return activeBookIds[0] ?? irodoriBook.id;
+  }, [activeBookIds, irodoriBook.id]);
+
+  const activeDataset: readonly KanjiEntry[] = useMemo(() => {
+    if (datasetMode !== 'irodori') return KANJI;
+    return isCrossBook ? ALL_IRODORI_DATASET_ENTRIES : IRODORI_BOOKS[primaryBookId].data;
+  }, [datasetMode, isCrossBook, primaryBookId]);
+
+  const activeDatasetId: QuizDatasetId =
+    datasetMode === 'irodori' ? primaryBookId : 'n4';
   const historyStorageKey =
-    datasetMode === 'irodori' ? irodoriBook.quizHistoryKey : QUIZ_HISTORY_KEY;
+    datasetMode === 'irodori' ? IRODORI_BOOKS[primaryBookId].quizHistoryKey : QUIZ_HISTORY_KEY;
 
-  const kanjiEntryFilter = useMemo<((item: KanjiEntry) => boolean) | undefined>(() => {
-    if (datasetMode !== 'irodori' || irodoriKanjiScope === 'all') return undefined;
-    return (item: KanjiEntry) => matchesIrodoriKanjiScope(item, irodoriKanjiScope);
-  }, [datasetMode, irodoriKanjiScope]);
-
-  const resolveQuizChapters = useCallback(
-    (filter: IrodoriChapterSelection): IrodoriChapterNumber[] => {
-      if (filter === 'all') return [...IRODORI_CHAPTER_NUMBERS];
-      if (Array.isArray(filter)) {
-        return filter.length === 0 ? [...IRODORI_CHAPTER_NUMBERS] : [...filter];
-      }
-      return [filter as IrodoriChapterNumber];
-    },
-    []
+  const chapterCountsByBook = useMemo(
+    () => providedChapterCountsByBook ?? countKotobaPerChapterAllBooks(irodoriKanjiScope),
+    [providedChapterCountsByBook, irodoriKanjiScope]
   );
 
-  const [selectedChapters, setSelectedChapters] = useState<IrodoriChapterNumber[]>(() =>
-    resolveQuizChapters(chapterFilter)
-  );
-
-  const chapterCounts = useMemo(() => {
-    const counts = {} as Record<IrodoriChapterNumber, number>;
-    for (const ch of IRODORI_CHAPTER_NUMBERS) counts[ch] = 0;
-    if (datasetMode === 'irodori') {
-      for (const item of irodoriBook.data) {
-        if (kanjiEntryFilter && !kanjiEntryFilter(item)) continue;
-        if (item.chapter !== undefined) {
-          counts[item.chapter] = (counts[item.chapter] ?? 0) + 1;
-        }
-      }
-    }
-    return counts;
-  }, [datasetMode, irodoriBook.data, kanjiEntryFilter]);
-
-  const activeChapterFilter: IrodoriChapterSelection | undefined = useMemo(() => {
+  const quizEntryFilter = useMemo<((item: KanjiEntry) => boolean) | undefined>(() => {
     if (datasetMode !== 'irodori') return undefined;
-    if (selectedChapters.length === IRODORI_CHAPTER_NUMBERS.length) return 'all';
-    return selectedChapters;
-  }, [datasetMode, selectedChapters]);
+    const chapterSets: Record<IrodoriBookId, Set<IrodoriChapterNumber>> = {
+      pemula: new Set(effectiveBookChapters.pemula),
+      dasar1: new Set(effectiveBookChapters.dasar1),
+      dasar2: new Set(effectiveBookChapters.dasar2),
+    };
+    return (item: KanjiEntry) => {
+      if (irodoriKanjiScope !== 'all' && !matchesIrodoriKanjiScope(item, irodoriKanjiScope)) {
+        return false;
+      }
+      if (item.chapter === undefined) return false;
+      const bId = getIrodoriBookIdFromEntryId(item.id);
+      if (!bId) return false;
+      return chapterSets[bId].has(item.chapter);
+    };
+  }, [datasetMode, effectiveBookChapters, irodoriKanjiScope]);
+
+  const activeChapterFilter: 'all' | undefined =
+    datasetMode === 'irodori' ? 'all' : undefined;
 
   const activeScopeLabel =
     datasetMode === 'irodori'
-      ? `${formatChapterSelectionLabel(selectedChapters, IRODORI_CHAPTER_NUMBERS.length)}${
+      ? `${formatCrossBookSelectionLabel(effectiveBookChapters, isCrossBook)}${
           irodoriKanjiScope !== 'all'
             ? ` · ${IRODORI_KANJI_SCOPE_META[irodoriKanjiScope].label}`
             : ''
@@ -178,6 +217,7 @@ export function QuizPanel({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const customInputRef = useRef<HTMLInputElement>(null);
   const sessionSavedRef = useRef(false);
+  const prevChaptersRef = useRef<IrodoriBookChaptersMap>(effectiveBookChapters);
   const activeSessionMetaRef = useRef<{
     datasetId: QuizDatasetId;
     level: LevelFilter;
@@ -189,7 +229,10 @@ export function QuizPanel({
     datasetId: activeDatasetId,
     level: levelFilter,
     scopeLabel: activeScopeLabel,
-    chapters: datasetMode === 'irodori' ? [...selectedChapters] : undefined,
+    chapters:
+      datasetMode === 'irodori' && !isCrossBook
+        ? [...effectiveBookChapters[primaryBookId]]
+        : undefined,
     mode: quizTypeChoice,
     storageKey: historyStorageKey,
   });
@@ -208,7 +251,7 @@ export function QuizPanel({
     };
   }, []);
 
-  // Reset back to setup and sync chapter selection when dataset mode, book, level filter, or sidebar chapter filter changes
+  // Reset running quiz back to setup when dataset mode, level filter, or kanji scope changes
   useEffect(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     setStage('setup');
@@ -216,18 +259,22 @@ export function QuizPanel({
     setSelectedIdx(null);
     setWrongFeedback(null);
     setLiveAnsweredLog([]);
-    setSelectedChapters(resolveQuizChapters(chapterFilter));
-  }, [datasetMode, irodoriBook.id, levelFilter, chapterFilter, resolveQuizChapters]);
+  }, [datasetMode, levelFilter, irodoriKanjiScope]);
 
-  // Reset running quiz back to setup if Kanji filter changes while preserving selected chapters
+  // If bookChapters changes while a quiz is already running/finished, reset cleanly to setup
   useEffect(() => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    setStage('setup');
-    setLocked(false);
-    setSelectedIdx(null);
-    setWrongFeedback(null);
-    setLiveAnsweredLog([]);
-  }, [irodoriKanjiScope]);
+    if (!isSameBookChaptersMap(prevChaptersRef.current, effectiveBookChapters)) {
+      prevChaptersRef.current = effectiveBookChapters;
+      if (stage !== 'setup') {
+        if (timerRef.current) clearTimeout(timerRef.current);
+        setStage('setup');
+        setLocked(false);
+        setSelectedIdx(null);
+        setWrongFeedback(null);
+        setLiveAnsweredLog([]);
+      }
+    }
+  }, [effectiveBookChapters, stage]);
 
   const toggleFurigana = useCallback(() => {
     setShowFurigana(prev => {
@@ -237,14 +284,53 @@ export function QuizPanel({
     });
   }, []);
 
-  const toggleChapterSelection = useCallback((ch: IrodoriChapterNumber) => {
-    setSelectedChapters(prev => {
-      if (prev.includes(ch)) {
-        return prev.filter(item => item !== ch);
+  const handleToggleChapter = useCallback(
+    (bookId: IrodoriBookId, ch: IrodoriChapterNumber) => {
+      if (onToggleChapter) {
+        onToggleChapter(bookId, ch);
+      } else {
+        setLocalBookChapters(prev => toggleChapterInBookMap(prev, bookId, ch));
       }
-      return [...prev, ch].sort((a, b) => a - b);
-    });
-  }, []);
+    },
+    [onToggleChapter]
+  );
+
+  const handleSetBookChapters = useCallback(
+    (bookId: IrodoriBookId, chapters: readonly IrodoriChapterNumber[]) => {
+      if (onSetBookChapters) {
+        onSetBookChapters(bookId, chapters);
+      } else {
+        setLocalBookChapters(prev => setBookChaptersInMap(prev, bookId, chapters));
+      }
+    },
+    [onSetBookChapters]
+  );
+
+  const handleClearBook = useCallback(
+    (bookId: IrodoriBookId) => {
+      if (onClearBook) {
+        onClearBook(bookId);
+      } else {
+        setLocalBookChapters(prev => clearBookInMap(prev, bookId));
+      }
+    },
+    [onClearBook]
+  );
+
+  const handleResetToFocusedBookAll = useCallback(() => {
+    if (onResetToFocusedBookAll) {
+      onResetToFocusedBookAll();
+    } else {
+      setLocalBookChapters(createSingleBookChaptersMap(irodoriBook.id));
+    }
+  }, [onResetToFocusedBookAll, irodoriBook.id]);
+
+  const handleFocusBook = useCallback(
+    (bookId: IrodoriBookId) => {
+      onFocusBook?.(bookId);
+    },
+    [onFocusBook]
+  );
 
   // Persist completed quiz session once when transitioning to result stage
   useEffect(() => {
@@ -324,8 +410,8 @@ export function QuizPanel({
   );
 
   const kanjiCount = useMemo(
-    () => getPoolIndices(levelFilter, activeDataset, activeChapterFilter, kanjiEntryFilter).length,
-    [levelFilter, activeDataset, activeChapterFilter, kanjiEntryFilter]
+    () => getPoolIndices(levelFilter, activeDataset, activeChapterFilter, quizEntryFilter).length,
+    [levelFilter, activeDataset, activeChapterFilter, quizEntryFilter]
   );
   const modelCount = getActiveTypeKeys(quizTypeChoice).length;
   const totalBank = useMemo(
@@ -335,9 +421,9 @@ export function QuizPanel({
         quizTypeChoice,
         activeDataset,
         activeChapterFilter,
-        kanjiEntryFilter
+        quizEntryFilter
       ).length,
-    [levelFilter, quizTypeChoice, activeDataset, activeChapterFilter, kanjiEntryFilter]
+    [levelFilter, quizTypeChoice, activeDataset, activeChapterFilter, quizEntryFilter]
   );
   const hasKanaFilteredModels = totalBank < kanjiCount * modelCount;
   const disabledPresets = PRESET_COUNTS.filter(c => c > totalBank);
@@ -352,7 +438,7 @@ export function QuizPanel({
         activeDataset,
         Math.random,
         activeChapterFilter,
-        kanjiEntryFilter
+        quizEntryFilter
       );
       if (!session.length) return;
       sessionSavedRef.current = false;
@@ -360,7 +446,10 @@ export function QuizPanel({
         datasetId: activeDatasetId,
         level: levelFilter,
         scopeLabel: activeScopeLabel,
-        chapters: datasetMode === 'irodori' ? [...selectedChapters] : undefined,
+        chapters:
+          datasetMode === 'irodori' && !isCrossBook
+            ? [...effectiveBookChapters[primaryBookId]]
+            : undefined,
         mode: quizTypeChoice,
         storageKey: historyStorageKey,
       };
@@ -384,12 +473,14 @@ export function QuizPanel({
     [
       activeDatasetId,
       datasetMode,
-      selectedChapters,
+      isCrossBook,
+      effectiveBookChapters,
+      primaryBookId,
       levelFilter,
       quizTypeChoice,
       activeDataset,
       activeChapterFilter,
-      kanjiEntryFilter,
+      quizEntryFilter,
       activeScopeLabel,
       historyStorageKey,
       onQuizStarted,
@@ -525,7 +616,7 @@ export function QuizPanel({
   const performancePanel = (
     <QuizStatsPanel
       datasetMode={datasetMode}
-      irodoriBook={irodoriBook}
+      irodoriBook={IRODORI_BOOKS[primaryBookId]}
       quizHistory={quizHistory}
       performanceStats={performanceStats}
       cloudSyncEnabled={cloudSyncEnabled}
@@ -552,8 +643,8 @@ export function QuizPanel({
         datasetMode={datasetMode}
         irodoriBook={irodoriBook}
         irodoriKanjiScope={irodoriKanjiScope}
-        selectedChapters={selectedChapters}
-        chapterCounts={chapterCounts}
+        bookChapters={effectiveBookChapters}
+        chapterCountsByBook={chapterCountsByBook}
         quizTypeChoice={quizTypeChoice}
         showFurigana={showFurigana}
         activeScopeLabel={activeScopeLabel}
@@ -564,8 +655,11 @@ export function QuizPanel({
         disabledPresets={disabledPresets}
         customCount={customCount}
         customInputRef={customInputRef}
-        onSelectChapters={setSelectedChapters}
-        onToggleChapter={toggleChapterSelection}
+        onFocusBook={handleFocusBook}
+        onToggleChapter={handleToggleChapter}
+        onSetBookChapters={handleSetBookChapters}
+        onClearBook={handleClearBook}
+        onResetToFocusedBookAll={handleResetToFocusedBookAll}
         onSelectQuizType={setQuizTypeChoice}
         onToggleFurigana={toggleFurigana}
         onCustomCountChange={setCustomCount}
