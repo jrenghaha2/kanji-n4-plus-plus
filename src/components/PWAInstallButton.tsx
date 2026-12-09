@@ -42,11 +42,11 @@ export function PWAInstallButton() {
 
   const handleClick = async () => {
     if (isInstallable) {
-      const accepted = await install();
-      if (accepted) {
+      const result = await install();
+      if (result === 'accepted' || result === 'dismissed') {
         setGuideOpen(false);
+        return;
       }
-      return;
     }
     setGuideOpen(true);
   };
@@ -194,7 +194,7 @@ export function PWAInstallButton() {
                     <div className="space-y-2.5">
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         {isAndroid
-                          ? 'Cara Install di Android (Chrome / Edge)'
+                          ? 'Cara Install di Android (Chrome / Brave / Edge)'
                           : 'Cara Install di Android & Browser'}
                       </p>
                       <ol className="space-y-2 text-xs sm:text-sm leading-relaxed">
@@ -203,8 +203,8 @@ export function PWAInstallButton() {
                             1
                           </span>
                           <span>
-                            Buka aplikasi ini di <strong>Google Chrome</strong> (atau Edge) pada HP
-                            Android Anda.
+                            Buka aplikasi ini di <strong>Chrome</strong>, <strong>Brave</strong>,
+                            atau <strong>Edge</strong> pada HP Android Anda.
                           </span>
                         </li>
                         <li className="flex items-start gap-2.5">

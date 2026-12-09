@@ -6,8 +6,12 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const rawBase = process.env.VITE_BASE_PATH || './';
+  const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  const manifestBase = base.startsWith('/') ? base : './';
+
   return {
-    base: process.env.VITE_BASE_PATH || './',
+    base,
     plugins: [
       react(),
       tailwindcss(),
@@ -15,8 +19,8 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
-          id: '/',
-          name: 'N4 Kanji & Irodori',
+          id: manifestBase,
+          name: 'N4 Kanji & Irodori — Flashcard & Kuis',
           short_name: 'N4 Kanji',
           description:
             'Aplikasi belajar kanji JLPT N4 dan seri buku JF Irodori dengan flashcard interaktif, audio Jepang, serta kuis pilihan ganda.',
@@ -24,23 +28,23 @@ export default defineConfig(() => {
           theme_color: '#4f46e5',
           background_color: '#fff8f6',
           display: 'standalone',
-          start_url: '/',
-          scope: '/',
+          start_url: manifestBase,
+          scope: manifestBase,
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: 'pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: 'pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: 'pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -50,6 +54,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/assets/aistudio/**'],
           navigateFallbackDenylist: [/^\/__/],
           runtimeCaching: [
             {
