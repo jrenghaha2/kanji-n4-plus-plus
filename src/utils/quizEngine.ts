@@ -18,6 +18,10 @@ import {
   stripEdgeTildes,
 } from './morphology';
 import {
+  computeReadingConfusability,
+  computeVisualKanjiConfusability,
+} from './kanjiSimilarity';
+import {
   type VisibleKanaSkeleton,
   adaptK2RLabel,
   adaptR2KLabel,
@@ -693,34 +697,6 @@ export function hasMeaningCollision(a: string, b: string): boolean {
   return false;
 }
 
-function sharedKanji(a: string, b: string): number {
-  const isKanji = (ch: string) => /[一-龯]/.test(ch);
-  const setA = new Set([...a].filter(isKanji));
-  const setB = new Set([...b].filter(isKanji));
-  let count = 0;
-  setA.forEach(ch => {
-    if (setB.has(ch)) count++;
-  });
-  return count;
-}
-
-function kanaSim(a: string, b: string): number {
-  const grams = (s: string) => {
-    const g = new Set<string>();
-    for (let i = 0; i < s.length - 1; i++) g.add(s.slice(i, i + 2));
-    return g;
-  };
-  const gA = grams(a);
-  const gB = grams(b);
-  let score = 0;
-  gA.forEach(x => {
-    if (gB.has(x)) score++;
-  });
-  if (a[0] && a[0] === b[0]) score += 0.75;
-  if (Math.abs(a.length - b.length) <= 1) score += 0.25;
-  return score;
-}
-
 type ScriptClass = 'kanji' | 'katakana' | 'hiragana';
 
 function classifyScript(text: string): ScriptClass {
@@ -1009,6 +985,12 @@ export function pickDistractors(
     const candWordMeta = getWordMeta(it);
     const samePosBonus = candWordMeta.subPos === targetWordMeta.subPos ? 1 : 0;
 
+    // Visual Kanji look-alike similarity (e.g. 牛↔年, 鳥↔島, 待↔持, 木↔本, 開↔聞, 右↔石)
+    // and phonetic reading confusability (dakuten, long vowel/sokuon, 1-mora rhyme/substitution).
+    const visual = computeVisualKanjiConfusability(item.k, it.k);
+    const phonetic = computeReadingConfusability(item.r, it.r);
+    const kanjiCountParityBonus = visual.sameKanjiCount ? 5.0 : 0;
+
     let s = isSameLevel ? 100 : 0;
 
     if (key === 'k2r') {
@@ -1016,27 +998,33 @@ export function pickDistractors(
         (lenDiff <= 1 ? 4.5 : lenDiff === 2 ? 2.0 : 0) -
         lenDiff * 2.4 -
         (lenRatio > 1.5 && lenDiff >= 3 ? 12 : 0);
+      const visualBoost = visual.score * 16 + (visual.hasTightTwin ? 5 : 0);
+      const phoneticBoost = phonetic.score * 1.6;
       s +=
         computeAffixSimilarityBonus(it, key, targetSkel, candSkel) +
         samePosBonus * 5 +
+        kanjiCountParityBonus +
         lengthScore +
         formatParityScore(targetDisp, candDisp) +
         sharedEndingBonus(targetDisp, candDisp) +
-        sharedKanji(item.k, it.k) * 2.2 +
-        kanaSim(item.r, it.r) * 1.1;
+        visualBoost +
+        phoneticBoost;
     } else if (key === 'r2k') {
       const lengthScore =
         (lenDiff <= 1 ? 4.5 : lenDiff === 2 ? 2.0 : 0) -
         lenDiff * 2.4 -
         (lenRatio > 1.5 && lenDiff >= 3 ? 12 : 0);
+      const visualBoost = visual.score * 19 + (visual.hasTightTwin ? 6 : 0);
+      const phoneticBoost = phonetic.score * 1.6;
       s +=
         computeAffixSimilarityBonus(it, key, targetSkel, candSkel) +
         samePosBonus * 5 +
+        kanjiCountParityBonus +
         lengthScore +
         formatParityScore(targetDisp, candDisp) +
         sharedEndingBonus(targetDisp, candDisp) +
-        kanaSim(item.r, it.r) * 2.0 +
-        sharedKanji(item.k, it.k) * 1.5;
+        visualBoost +
+        phoneticBoost;
     } else if (key === 'm2k') {
       const candScript = classifyScript(candDisp);
       const scriptScore = candScript === targetScript ? 4.0 : -4.0;
@@ -1044,14 +1032,18 @@ export function pickDistractors(
         (lenDiff <= 1 ? 4.0 : lenDiff === 2 ? 1.8 : 0) -
         lenDiff * 2.2 -
         (lenRatio > 1.5 && lenDiff >= 3 ? 12 : 0);
+      const visualBoost = visual.score * 20 + (visual.hasTightTwin ? 5 : 0);
+      const phoneticBoost = phonetic.score * 0.9;
       s +=
-        samePosBonus * 12 +
+        samePosBonus * 26 +
+        kanjiCountParityBonus +
         computeAffixSimilarityBonus(it, key, targetSkel, candSkel) +
         lengthScore +
         scriptScore +
         formatParityScore(targetDisp, candDisp) +
         sharedEndingBonus(targetDisp, candDisp) +
-        sharedKanji(item.k, it.k) * 1.5 +
+        visualBoost +
+        phoneticBoost +
         (it.dif === item.dif ? 0.5 : 0);
     } else if (key === 'ex2k' && exMeta) {
       const exactSubPos = candWordMeta.subPos === exMeta.subPos;
@@ -1062,31 +1054,38 @@ export function pickDistractors(
         (lenDiff <= 1 ? 3.5 : lenDiff === 2 ? 1.5 : 0) -
         lenDiff * 2.0 -
         (lenRatio > 1.5 && lenDiff >= 3 ? 10 : 0);
+      const visualBoost = visual.score * 16 + (visual.hasTightTwin ? 4 : 0);
+      const phoneticBoost = phonetic.score * 1.1;
       s +=
         (compatible ? 50 : -50) +
         (exactSubPos ? 12 : 0) +
+        kanjiCountParityBonus * 0.6 +
         lengthScore +
         scriptScore +
         formatParityScore(targetDisp, candDisp) +
         sharedEndingBonus(targetDisp, candDisp) +
-        sharedKanji(item.k, it.k) * 1.8 +
-        kanaSim(item.r, it.r) +
+        visualBoost +
+        phoneticBoost +
         (it.dif === item.dif ? 0.5 : 0);
     } else {
-      // k2m: strongly match POS, meaning length & punctuation/parenthesis style so long explanations,
-      // wrong word classes, or parenthesized notes never stand out as obvious giveaways.
+      // k2m: strongly match POS, visual kanji look-alikes (so misreading 牛 as 年 tempts 'tahun'),
+      // phonetic look-alikes (e.g. 天気 vs 電気), meaning length & punctuation style.
       const lengthScore =
         (lenDiff <= 4 ? 4.5 : lenDiff <= 8 ? 2.0 : 0) -
         lenDiff * 0.65 -
         (lenRatio > 1.75 && lenDiff >= 7 ? 10 : 0);
+      const visualBoost = visual.score * 16 + (visual.hasTightTwin ? 4 : 0);
+      const phoneticBoost = phonetic.score * 0.95;
       s +=
-        samePosBonus * 11 +
+        samePosBonus * 26 +
+        kanjiCountParityBonus * 0.8 +
         lengthScore +
         formatParityScore(targetDisp, candDisp) +
-        (it.dif === item.dif ? 0.5 : 0) +
-        kanaSim(item.r, it.r) * 0.2;
+        visualBoost +
+        phoneticBoost +
+        (it.dif === item.dif ? 0.5 : 0);
     }
-    return s + rng() * 0.6;
+    return s + rng() * 1.2;
   };
 
   // Build tiered pools balancing affix/okurigana parity, scope isolation, grammatical compatibility,

@@ -1,4 +1,5 @@
 import type { KanjiEntry, QuizModelKey } from '../types/kanji';
+import { getConfusableKanjiFor } from './kanjiSimilarity';
 
 const CORE_CHAR_RE = /[一-龯々ヶヵ0-9０-９A-Za-zＡ-Ｚａ-ｚ]/;
 const KANJI_CHAR_RE = /[一-龯々ヶヵ]/;
@@ -654,22 +655,38 @@ export function adaptR2KLabel(
         const altNum = ((origNum + attempt + (seed % 7) + 1) % 9) + 1;
         pieces.push(String(altNum === origNum ? ((altNum % 9) + 1) : altNum));
       } else {
+        const targetCoreKanjis = [...targetCore].filter(ch => /[一-龯]/.test(ch));
         const targetKanjiCount = Math.max(
           1,
           [...targetCore].filter(ch => KANJI_CHAR_RE.test(ch)).length || targetCore.length
         );
         let slot = '';
         for (let k = 0; k < targetKanjiCount; k++) {
+          const origKanji = targetCoreKanjis[k] ?? targetCoreKanjis[0] ?? '';
+          const confusables = origKanji ? getConfusableKanjiFor(origKanji) : [];
           let ch: string;
-          if (attempt === 0 && kanjiCursor < optKanjis.length) {
-            ch = optKanjis[kanjiCursor++];
+          if (attempt === 0 && kanjiCursor < optKanjis.length && optKanjis[kanjiCursor] !== origKanji) {
+            // Prefer optItem's kanji only when it is itself visually confusable with target;
+            // otherwise prefer a tight visual twin of the target kanji for maximum realism.
+            const optCh = optKanjis[kanjiCursor++];
+            if (confusables.length > 0 && !confusables.includes(optCh)) {
+              ch = confusables[(seed + i * 17 + k * 7) % confusables.length];
+            } else {
+              ch = optCh;
+            }
+          } else if (confusables.length > 0 && attempt < Math.min(16, confusables.length + 2)) {
+            ch = confusables[(seed + attempt * 3 + i * 13 + k * 5) % confusables.length];
           } else {
             const idx = (seed + attempt * 11 + i * 29 + k * 7) % FALLBACK_KANJI_POOL.length;
             ch = FALLBACK_KANJI_POOL[idx];
           }
           if (slot.length === 0 && targetKanjiCount === 1 && ch === targetCore) {
-            const idx = (seed + attempt * 13 + 5) % FALLBACK_KANJI_POOL.length;
-            ch = FALLBACK_KANJI_POOL[idx];
+            if (confusables.length > 0) {
+              ch = confusables[(seed + attempt + 1) % confusables.length];
+            } else {
+              const idx = (seed + attempt * 13 + 5) % FALLBACK_KANJI_POOL.length;
+              ch = FALLBACK_KANJI_POOL[idx];
+            }
           }
           slot += ch;
         }
