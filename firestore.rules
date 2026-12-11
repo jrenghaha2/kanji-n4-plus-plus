@@ -52,7 +52,7 @@ service cloud.firestore {
     }
 
     function isAdminOrAbove() {
-      return isSuperAdmin() || hasStoredRole(['admin', 'superadmin']);
+      return isBootstrapSuperAdmin() || hasStoredRole(['admin', 'superadmin']);
     }
 
     function isTargetBootstrapSuperAdmin(targetData) {

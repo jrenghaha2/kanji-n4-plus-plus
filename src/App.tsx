@@ -246,22 +246,23 @@ export default function App() {
     }
   }, [activeTab, authReady, user, roleResolved, userRole, showToast]);
 
-  const { logActivityEvent, totalMasteredCount } = useLiveActivityReporter({
-    user,
-    cloudReadyUid,
-    userRole,
-    displayName: effectiveDisplayName,
-    avatarUrl: effectiveAvatarUrl,
-    activeTab,
-    datasetMode,
-    irodoriBookId,
-    activeScopeLabel,
-    mastered,
-    hardSet,
-    irodoriProgress,
-    quizHistories,
-    quizLiveState,
-  });
+  const { logActivityEvent, totalMasteredCount, liveWriteError, refreshPresenceNow } =
+    useLiveActivityReporter({
+      user,
+      cloudReadyUid,
+      userRole,
+      displayName: effectiveDisplayName,
+      avatarUrl: effectiveAvatarUrl,
+      activeTab,
+      datasetMode,
+      irodoriBookId,
+      activeScopeLabel,
+      mastered,
+      hardSet,
+      irodoriProgress,
+      quizHistories,
+      quizLiveState,
+    });
 
   const adminMonitor = useAdminMonitor({
     enabled: canAccessAdminPanel && activeTab === 'admin',
@@ -1023,6 +1024,8 @@ export default function App() {
                   kpis={adminMonitor.kpis}
                   loading={adminMonitor.loading}
                   errorMessage={adminMonitor.errorMessage}
+                  liveWriteError={liveWriteError}
+                  isQuotaBlocked={adminMonitor.isQuotaBlocked}
                   hydratingLegacy={adminMonitor.hydratingLegacy}
                   hydratedCount={adminMonitor.hydratedCount}
                   legacyTotalCount={adminMonitor.legacyTotalCount}
@@ -1035,6 +1038,10 @@ export default function App() {
                   onOpenUserDetail={adminMonitor.openUserDetail}
                   onCloseUserDetail={adminMonitor.closeUserDetail}
                   onUpdateRole={adminMonitor.updateUserRole}
+                  onRetry={() => {
+                    adminMonitor.retry();
+                    void refreshPresenceNow();
+                  }}
                 />
               ) : null}
 

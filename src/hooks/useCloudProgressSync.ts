@@ -400,6 +400,9 @@ export function useCloudProgressSync({
 
         if (cancelled) return;
 
+        // Parent /users/{uid} is confirmed to exist — unlock live presence & quiz reporting immediately
+        setCloudReadyUid(uid);
+
         // Bootstrap & subscribe to all 3 Irodori books under /users/{uid}/irodoriProgress/{bookId}
         let totalIrodoriMastered = 0;
         let totalIrodoriHard = 0;
@@ -415,7 +418,7 @@ export function useCloudProgressSync({
             bookSnap = await getDoc(bookDocRef);
           } catch (bookGetErr) {
             if (!cancelled) reportFirestoreFailure(bookGetErr, OperationType.GET, bookDocPath);
-            return;
+            continue;
           }
           if (cancelled) return;
 
@@ -452,7 +455,7 @@ export function useCloudProgressSync({
                 if (!cancelled) {
                   reportFirestoreFailure(bookCreateErr, OperationType.CREATE, bookDocPath);
                 }
-                return;
+                continue;
               }
             }
 
@@ -509,7 +512,7 @@ export function useCloudProgressSync({
                 if (!cancelled) {
                   reportFirestoreFailure(bookUpdateErr, OperationType.UPDATE, bookDocPath);
                 }
-                return;
+                continue;
               }
             }
 
@@ -576,7 +579,7 @@ export function useCloudProgressSync({
             historySnap = await getDoc(historyDocRef);
           } catch (historyGetErr) {
             if (!cancelled) reportFirestoreFailure(historyGetErr, OperationType.GET, historyDocPath);
-            return;
+            continue;
           }
           if (cancelled) return;
 
@@ -599,7 +602,7 @@ export function useCloudProgressSync({
                   if (!cancelled) {
                     reportFirestoreFailure(historyCreateErr, OperationType.CREATE, historyDocPath);
                   }
-                  return;
+                  continue;
                 }
               }
             }
@@ -628,7 +631,7 @@ export function useCloudProgressSync({
                 if (!cancelled) {
                   reportFirestoreFailure(historyUpdateErr, OperationType.UPDATE, historyDocPath);
                 }
-                return;
+                continue;
               }
             }
           }

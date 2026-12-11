@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { IRODORI_BOOKS } from '../data/irodoriBooks';
@@ -35,9 +35,10 @@ import {
 } from '../utils/rbac';
 import type { IrodoriProgressMap } from './useCloudProgressSync';
 
-const DEBOUNCE_NAV_MS = 500;
-const DEBOUNCE_LIVE_MS = 40;
-const HEARTBEAT_INTERVAL_MS = 60_000;
+const DEBOUNCE_NAV_MS = 1200;
+const DEBOUNCE_LIVE_MS = 350;
+const HEARTBEAT_INTERVAL_MS = 75_000;
+const INITIAL_RETRY_DELAY_MS = 3_000;
 
 interface UseLiveActivityReporterOptions {
   user: User | null;
@@ -256,28 +257,44 @@ export function useLiveActivityReporter({
   payloadRef.current =
     isEnabled && user && builtPayload ? { uid: user.uid, data: builtPayload } : null;
 
-  const pushLiveActivityNow = useCallback(async () => {
+  const [liveWriteError, setLiveWriteError] = useState<string | null>(null);
+  const initialPushedUidRef = useRef<string | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryAttemptedRef = useRef(false);
+
+  const pushLiveActivityNow = useCallback(async (): Promise<boolean> => {
     const current = payloadRef.current;
-    if (!current) return;
+    if (!current) return false;
     const docPath = `liveActivity/${current.uid}`;
     try {
       await setDoc(doc(db, 'liveActivity', current.uid), {
         ...current.data,
         updatedAt: serverTimestamp(),
       });
+      initialPushedUidRef.current = current.uid;
+      retryAttemptedRef.current = false;
+      setLiveWriteError(null);
+      return true;
     } catch (err) {
-      if (isFirestoreQuotaError(err)) return;
+      if (isFirestoreQuotaError(err)) {
+        setLiveWriteError(
+          'Kuota harian tulis Firestore tercapai sehingga status online tidak bisa dikirim. Reset otomatis besok (tengah malam waktu Pasifik) atau upgrade database.'
+        );
+        return false;
+      }
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      setLiveWriteError(`Gagal mengirim status online Anda (${docPath}): ${rawMsg}`);
       try {
         handleFirestoreError(err, OperationType.WRITE, docPath);
       } catch {
         // Non-blocking telemetry failure: logged via handleFirestoreError without disrupting study flow
       }
+      return false;
     }
   }, []);
 
-  // Immediate initial sync on login + fast debounced sync on state changes
+  // Immediate initial sync on login or entering Panel Pantau + debounced sync on state changes
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const initialPushedUidRef = useRef<string | null>(null);
   const serializedKey = useMemo(
     () => (builtPayload ? JSON.stringify(builtPayload) : ''),
     [builtPayload]
@@ -285,15 +302,28 @@ export function useLiveActivityReporter({
 
   useEffect(() => {
     if (!isEnabled || !user || !serializedKey) {
-      if (!user) initialPushedUidRef.current = null;
+      if (!user) {
+        initialPushedUidRef.current = null;
+        retryAttemptedRef.current = false;
+        setLiveWriteError(null);
+      }
       return;
     }
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
 
-    if (initialPushedUidRef.current !== user.uid) {
-      initialPushedUidRef.current = user.uid;
-      void pushLiveActivityNow();
-      return;
+    if (initialPushedUidRef.current !== user.uid || activityMeta.activityType === 'admin_panel') {
+      void pushLiveActivityNow().then(ok => {
+        if (!ok && !retryAttemptedRef.current) {
+          retryAttemptedRef.current = true;
+          retryTimerRef.current = setTimeout(() => {
+            void pushLiveActivityNow();
+          }, INITIAL_RETRY_DELAY_MS);
+        }
+      });
+      return () => {
+        if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      };
     }
 
     const isUrgent =
@@ -306,6 +336,7 @@ export function useLiveActivityReporter({
 
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     };
   }, [
     isEnabled,
@@ -385,5 +416,7 @@ export function useLiveActivityReporter({
   return {
     logActivityEvent,
     totalMasteredCount: statsSummary.totalMastered,
+    liveWriteError,
+    refreshPresenceNow: pushLiveActivityNow,
   };
 }

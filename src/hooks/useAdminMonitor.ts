@@ -15,6 +15,7 @@ import { KANJI } from '../data/kanjiData';
 import {
   OperationType,
   db,
+  getFirestoreUpgradeUrl,
   handleFirestoreError,
   isFirestoreQuotaError,
 } from '../firebase';
@@ -34,7 +35,10 @@ import type { IrodoriBookId, QuizDatasetId } from '../types/kanji';
 import {
   computeAdminKpis,
   extractTimestampMs,
+  formatAdminMonitorError,
+  isFirestoreIndexError,
   mergeUserMonitoringRows,
+  resolveEstimatedUpdatedAtMs,
 } from '../utils/adminMonitor';
 import { sanitizeAvatarUrl, sanitizeDisplayName } from '../utils/progressSync';
 import {
@@ -52,8 +56,12 @@ import {
 import type { ShowToastFn } from './useToast';
 
 const LEGACY_HYDRATE_BATCH_SIZE = 5;
+const USERS_LIST_LIMIT = 500;
+const LIVE_ACTIVITY_LIST_LIMIT = 500;
 const EVENT_FEED_LIMIT = 60;
 const PRESENCE_TICK_MS = 15_000;
+
+type MonitorStreamKey = 'users' | 'liveActivity' | 'activityEvents';
 
 interface UseAdminMonitorOptions {
   enabled: boolean;
@@ -73,7 +81,10 @@ export function useAdminMonitor({
   const [events, setEvents] = useState<ActivityEventData[]>([]);
   const [hydratedMap, setHydratedMap] = useState<Record<string, HydratedUserStats>>({});
   const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [liveLoaded, setLiveLoaded] = useState(false);
+  const [streamErrors, setStreamErrors] = useState<Partial<Record<MonitorStreamKey, string>>>({});
+  const [isQuotaBlocked, setIsQuotaBlocked] = useState(false);
+  const [retryVersion, setRetryVersion] = useState(0);
   const [hydratingLegacy, setHydratingLegacy] = useState(false);
   const [hydratedCount, setHydratedCount] = useState(0);
   const [legacyTotalCount, setLegacyTotalCount] = useState(0);
@@ -91,6 +102,12 @@ export function useAdminMonitor({
 
   const canMonitor = enabled && Boolean(actorUid) && isAdminOrAbove(actorRole);
 
+  const retry = useCallback(() => {
+    setStreamErrors({});
+    setIsQuotaBlocked(false);
+    setRetryVersion(v => v + 1);
+  }, []);
+
   // Periodic clock tick so Online (2m) / Baru aktif (15m) badges & relative timestamps stay fresh
   useEffect(() => {
     if (!canMonitor) return;
@@ -107,7 +124,9 @@ export function useAdminMonitor({
       setEvents([]);
       setHydratedMap({});
       setLoading(false);
-      setErrorMessage(null);
+      setLiveLoaded(false);
+      setStreamErrors({});
+      setIsQuotaBlocked(false);
       setHydratingLegacy(false);
       setHydratedCount(0);
       setLegacyTotalCount(0);
@@ -122,39 +141,54 @@ export function useAdminMonitor({
 
     let cancelled = false;
     setLoading(true);
-    setErrorMessage(null);
+    setLiveLoaded(false);
+    setStreamErrors({});
+    setIsQuotaBlocked(false);
 
-    let usersLoaded = false;
-    let liveLoaded = false;
+    let usersResolved = false;
+    let liveResolved = false;
     const markReady = () => {
-      if (!cancelled && usersLoaded && liveLoaded) {
+      if (!cancelled && usersResolved && liveResolved) {
         setLoading(false);
       }
     };
 
-    const handleSnapError = (err: unknown, path: string) => {
+    const clearStreamError = (key: MonitorStreamKey) => {
+      setStreamErrors(prev => {
+        if (!prev[key]) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    };
+
+    const handleSnapError = (err: unknown, key: MonitorStreamKey) => {
       if (cancelled) return;
-      if (isFirestoreQuotaError(err)) {
-        setErrorMessage('Kuota baca harian Firestore tercapai. Data pemantauan akan dilanjutkan besok.');
-        setLoading(false);
-        return;
+      const formatted = formatAdminMonitorError(err, key, getFirestoreUpgradeUrl());
+      if (formatted.kind === 'quota') {
+        setIsQuotaBlocked(true);
       }
-      try {
-        handleFirestoreError(err, OperationType.LIST, path);
-      } catch {
-        setErrorMessage(
-          'Tidak memiliki izin atau gagal terhubung ke Firestore untuk memuat panel pemantauan.'
-        );
-        setLoading(false);
+      setStreamErrors(prev => ({ ...prev, [key]: formatted.message }));
+      if (key === 'users') usersResolved = true;
+      if (key === 'liveActivity') liveResolved = true;
+      setLoading(false);
+
+      if (formatted.kind !== 'quota') {
+        try {
+          handleFirestoreError(err, OperationType.LIST, key);
+        } catch {
+          // Structured error logged via handleFirestoreError; UI displays formatted stream error
+        }
       }
     };
 
+    const usersQuery = query(collection(db, 'users'), limit(USERS_LIST_LIMIT));
     const unsubUsers = onSnapshot(
-      collection(db, 'users'),
+      usersQuery,
       snapshot => {
         if (cancelled) return;
         const list: AdminUserRecord[] = snapshot.docs.map(docSnap => {
-          const data = docSnap.data() as Record<string, unknown>;
+          const data = docSnap.data({ serverTimestamps: 'estimate' }) as Record<string, unknown>;
           const email = normalizeEmail(data.email);
           const role: UserRole = isBootstrapSuperAdminEmail(email)
             ? 'superadmin'
@@ -170,23 +204,29 @@ export function useAdminMonitor({
             n4MasteredCount: Array.isArray(data.mastered) ? data.mastered.length : 0,
             n4HardCount: Array.isArray(data.hard) ? data.hard.length : 0,
             createdAtMs: extractTimestampMs(data.createdAt),
-            updatedAtMs: extractTimestampMs(data.updatedAt),
+            updatedAtMs: resolveEstimatedUpdatedAtMs(
+              data.updatedAt,
+              docSnap.metadata.hasPendingWrites
+            ),
           };
         });
         setUsers(list);
-        usersLoaded = true;
+        clearStreamError('users');
+        usersResolved = true;
         markReady();
       },
       err => handleSnapError(err, 'users')
     );
 
+    const liveQuery = query(collection(db, 'liveActivity'), limit(LIVE_ACTIVITY_LIST_LIMIT));
     const unsubLive = onSnapshot(
-      collection(db, 'liveActivity'),
+      liveQuery,
       snapshot => {
         if (cancelled) return;
         const nextMap: Record<string, LiveActivityData> = {};
+        const snapNow = Date.now();
         for (const docSnap of snapshot.docs) {
-          const d = docSnap.data() as Record<string, unknown>;
+          const d = docSnap.data({ serverTimestamps: 'estimate' }) as Record<string, unknown>;
           const email = normalizeEmail(d.email);
           nextMap[docSnap.id] = {
             uid: docSnap.id,
@@ -225,16 +265,62 @@ export function useAdminMonitor({
             lastQuizDatasetId: (typeof d.lastQuizDatasetId === 'string'
               ? d.lastQuizDatasetId
               : '') as QuizDatasetId | '',
-            updatedAtMs: extractTimestampMs(d.updatedAt),
+            updatedAtMs: resolveEstimatedUpdatedAtMs(
+              d.updatedAt,
+              docSnap.metadata.hasPendingWrites,
+              snapNow
+            ),
           };
         }
         setLiveMap(nextMap);
-        liveLoaded = true;
+        setNowMs(snapNow);
+        clearStreamError('liveActivity');
+        liveResolved = true;
+        setLiveLoaded(true);
         markReady();
       },
       err => handleSnapError(err, 'liveActivity')
     );
 
+    const parseEventSnapshot = (
+      docs: Array<{ id: string; metadata: { hasPendingWrites: boolean }; data: (opts?: { serverTimestamps?: 'estimate' | 'previous' | 'none' }) => Record<string, unknown> }>,
+      sortClientSide: boolean
+    ): ActivityEventData[] => {
+      const list: ActivityEventData[] = docs.map(docSnap => {
+        const d = docSnap.data({ serverTimestamps: 'estimate' });
+        return {
+          id: docSnap.id,
+          uid: typeof d.uid === 'string' ? d.uid : '',
+          displayName: sanitizeDisplayName(d.displayName),
+          email: normalizeEmail(d.email),
+          avatarUrl: sanitizeAvatarUrl(d.avatarUrl),
+          eventType: (typeof d.eventType === 'string'
+            ? d.eventType
+            : 'progress_milestone') as ActivityEventData['eventType'],
+          datasetId: (typeof d.datasetId === 'string'
+            ? d.datasetId
+            : 'n4') as QuizDatasetId,
+          moduleLabel: typeof d.moduleLabel === 'string' ? d.moduleLabel : '',
+          scopeLabel: typeof d.scopeLabel === 'string' ? d.scopeLabel : '',
+          quizMode: (typeof d.quizMode === 'string' ? d.quizMode : '') as ActivityEventData['quizMode'],
+          score: typeof d.score === 'number' ? d.score : -1,
+          correct: typeof d.correct === 'number' ? d.correct : 0,
+          total: typeof d.total === 'number' ? d.total : 0,
+          totalMastered: typeof d.totalMastered === 'number' ? d.totalMastered : 0,
+          summary: typeof d.summary === 'string' ? d.summary : '',
+          createdAtMs: resolveEstimatedUpdatedAtMs(
+            d.createdAt,
+            docSnap.metadata.hasPendingWrites
+          ),
+        };
+      });
+      if (sortClientSide) {
+        list.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+      }
+      return list;
+    };
+
+    let unsubEventsFallback: (() => void) | null = null;
     const eventsQuery = query(
       collection(db, 'activityEvents'),
       orderBy('createdAt', 'desc'),
@@ -244,34 +330,30 @@ export function useAdminMonitor({
       eventsQuery,
       snapshot => {
         if (cancelled) return;
-        const list: ActivityEventData[] = snapshot.docs.map(docSnap => {
-          const d = docSnap.data() as Record<string, unknown>;
-          return {
-            id: docSnap.id,
-            uid: typeof d.uid === 'string' ? d.uid : '',
-            displayName: sanitizeDisplayName(d.displayName),
-            email: normalizeEmail(d.email),
-            avatarUrl: sanitizeAvatarUrl(d.avatarUrl),
-            eventType: (typeof d.eventType === 'string'
-              ? d.eventType
-              : 'progress_milestone') as ActivityEventData['eventType'],
-            datasetId: (typeof d.datasetId === 'string'
-              ? d.datasetId
-              : 'n4') as QuizDatasetId,
-            moduleLabel: typeof d.moduleLabel === 'string' ? d.moduleLabel : '',
-            scopeLabel: typeof d.scopeLabel === 'string' ? d.scopeLabel : '',
-            quizMode: (typeof d.quizMode === 'string' ? d.quizMode : '') as ActivityEventData['quizMode'],
-            score: typeof d.score === 'number' ? d.score : -1,
-            correct: typeof d.correct === 'number' ? d.correct : 0,
-            total: typeof d.total === 'number' ? d.total : 0,
-            totalMastered: typeof d.totalMastered === 'number' ? d.totalMastered : 0,
-            summary: typeof d.summary === 'string' ? d.summary : '',
-            createdAtMs: extractTimestampMs(d.createdAt),
-          };
-        });
-        setEvents(list);
+        setEvents(parseEventSnapshot(snapshot.docs, false));
+        clearStreamError('activityEvents');
       },
-      err => handleSnapError(err, 'activityEvents')
+      err => {
+        if (cancelled) return;
+        // Firestore Enterprise Edition does not auto-create single-field indexes; fall back cleanly
+        if (isFirestoreIndexError(err) && !unsubEventsFallback) {
+          const fallbackQuery = query(
+            collection(db, 'activityEvents'),
+            limit(EVENT_FEED_LIMIT)
+          );
+          unsubEventsFallback = onSnapshot(
+            fallbackQuery,
+            fallbackSnap => {
+              if (cancelled) return;
+              setEvents(parseEventSnapshot(fallbackSnap.docs, true));
+              clearStreamError('activityEvents');
+            },
+            fallbackErr => handleSnapError(fallbackErr, 'activityEvents')
+          );
+          return;
+        }
+        handleSnapError(err, 'activityEvents');
+      }
     );
 
     return () => {
@@ -279,8 +361,9 @@ export function useAdminMonitor({
       unsubUsers();
       unsubLive();
       unsubEvents();
+      if (unsubEventsFallback) unsubEventsFallback();
     };
-  }, [canMonitor]);
+  }, [canMonitor, retryVersion]);
 
   // Real-time onSnapshot subscription for the currently opened UserDetailModal
   useEffect(() => {
@@ -444,9 +527,9 @@ export function useAdminMonitor({
     };
   }, [canMonitor, selectedDetailUid]);
 
-  // Automatic non-blocking batch hydration (5 users per batch) for legacy users without liveActivity/{uid}
+  // Automatic non-blocking batch hydration (5 users per batch) strictly AFTER liveActivity loads
   useEffect(() => {
-    if (!canMonitor || users.length === 0) return;
+    if (!canMonitor || !liveLoaded || isQuotaBlocked || users.length === 0) return;
 
     const legacyUids = users
       .filter(
@@ -460,6 +543,7 @@ export function useAdminMonitor({
     if (legacyUids.length === 0) return;
 
     let cancelled = false;
+    let hitQuota = false;
     setHydratingLegacy(true);
     setLegacyTotalCount(prev => Math.max(prev, hydratedUidsRef.current.size + legacyUids.length));
 
@@ -482,6 +566,9 @@ export function useAdminMonitor({
       );
       IRODORI_BOOK_ORDER.forEach((bookId, idx) => {
         const res = irodoriResults[idx];
+        if (res.status === 'rejected' && isFirestoreQuotaError(res.reason)) {
+          hitQuota = true;
+        }
         if (res.status === 'fulfilled' && res.value.exists()) {
           const d = res.value.data() as { mastered?: unknown[]; hard?: unknown[] };
           irodoriMasteredByBook[bookId] = Array.isArray(d.mastered) ? d.mastered.length : 0;
@@ -502,6 +589,9 @@ export function useAdminMonitor({
 
       QUIZ_DATASET_IDS.forEach((dsId, idx) => {
         const res = quizResults[idx];
+        if (res.status === 'rejected' && isFirestoreQuotaError(res.reason)) {
+          hitQuota = true;
+        }
         if (res.status === 'fulfilled' && res.value.exists()) {
           const d = res.value.data() as { sessions?: unknown };
           const decoded = decodeQuizHistoryFromCloud(d.sessions, dsId);
@@ -541,28 +631,35 @@ export function useAdminMonitor({
 
     const runBatches = async () => {
       for (let i = 0; i < legacyUids.length; i += LEGACY_HYDRATE_BATCH_SIZE) {
-        if (cancelled) return;
+        if (cancelled || hitQuota) break;
         const batch = legacyUids.slice(i, i + LEGACY_HYDRATE_BATCH_SIZE);
         batch.forEach(uid => hydratingInFlightRef.current.add(uid));
 
-        const results = await Promise.allSettled(batch.map(uid => hydrateOneUser(uid)));
-        if (cancelled) return;
+        try {
+          const results = await Promise.allSettled(batch.map(uid => hydrateOneUser(uid)));
+          if (cancelled) break;
 
-        const batchUpdates: Record<string, HydratedUserStats> = {};
-        results.forEach((res, idx) => {
-          const uid = batch[idx];
-          hydratingInFlightRef.current.delete(uid);
-          if (res.status === 'fulfilled') {
-            hydratedUidsRef.current.add(uid);
-            batchUpdates[uid] = res.value;
+          const batchUpdates: Record<string, HydratedUserStats> = {};
+          results.forEach((res, idx) => {
+            const uid = batch[idx];
+            if (res.status === 'fulfilled' && !hitQuota) {
+              hydratedUidsRef.current.add(uid);
+              batchUpdates[uid] = res.value;
+            }
+          });
+
+          if (Object.keys(batchUpdates).length > 0) {
+            setHydratedMap(prev => ({ ...prev, ...batchUpdates }));
+            setHydratedCount(hydratedUidsRef.current.size);
           }
-        });
-
-        if (Object.keys(batchUpdates).length > 0) {
-          setHydratedMap(prev => ({ ...prev, ...batchUpdates }));
-          setHydratedCount(hydratedUidsRef.current.size);
+        } finally {
+          batch.forEach(uid => hydratingInFlightRef.current.delete(uid));
         }
 
+        if (hitQuota) {
+          setIsQuotaBlocked(true);
+          break;
+        }
         await new Promise(resolve => setTimeout(resolve, 40));
       }
       if (!cancelled) {
@@ -575,7 +672,16 @@ export function useAdminMonitor({
     return () => {
       cancelled = true;
     };
-  }, [canMonitor, users, liveMap]);
+  }, [canMonitor, liveLoaded, isQuotaBlocked, users, liveMap]);
+
+  const errorMessage = useMemo(() => {
+    return (
+      streamErrors.users ??
+      streamErrors.liveActivity ??
+      streamErrors.activityEvents ??
+      null
+    );
+  }, [streamErrors]);
 
   const rows: MonitoredUserRow[] = useMemo(
     () => mergeUserMonitoringRows(users, liveMap, hydratedMap, nowMs),
@@ -660,6 +766,7 @@ export function useAdminMonitor({
     kpis,
     loading,
     errorMessage,
+    isQuotaBlocked,
     hydratingLegacy,
     hydratedCount,
     legacyTotalCount,
@@ -672,5 +779,6 @@ export function useAdminMonitor({
     openUserDetail,
     closeUserDetail,
     updateUserRole,
+    retry,
   };
 }

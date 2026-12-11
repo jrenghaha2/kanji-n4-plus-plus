@@ -3,11 +3,14 @@ import {
   Activity,
   AlertTriangle,
   ClipboardList,
+  ExternalLink,
   Loader2,
   Radio,
+  RefreshCw,
   ShieldCheck,
   Users,
 } from 'lucide-react';
+import { getFirestoreUpgradeUrl } from '../../firebase';
 import type {
   ActivityEventData,
   AdminKpiSummary,
@@ -30,6 +33,8 @@ interface AdminPanelProps {
   kpis: AdminKpiSummary;
   loading: boolean;
   errorMessage: string | null;
+  liveWriteError?: string | null;
+  isQuotaBlocked?: boolean;
   hydratingLegacy: boolean;
   hydratedCount: number;
   legacyTotalCount: number;
@@ -42,6 +47,7 @@ interface AdminPanelProps {
   onOpenUserDetail: (uid: string) => void;
   onCloseUserDetail: () => void;
   onUpdateRole: (row: MonitoredUserRow, nextRole: UserRole) => Promise<boolean>;
+  onRetry?: () => void;
 }
 
 const LIVE_ANSWER_KEY_STORAGE_KEY = 'n4_admin_live_show_answer_key';
@@ -65,6 +71,8 @@ export function AdminPanel({
   kpis,
   loading,
   errorMessage,
+  liveWriteError,
+  isQuotaBlocked = false,
   hydratingLegacy,
   hydratedCount,
   legacyTotalCount,
@@ -77,6 +85,7 @@ export function AdminPanel({
   onOpenUserDetail,
   onCloseUserDetail,
   onUpdateRole,
+  onRetry,
 }: AdminPanelProps) {
   const [subTab, setSubTab] = useState<AdminPanelTab>('realtime');
   const [showLiveAnswerKey, setShowLiveAnswerKey] = useState<boolean>(() =>
@@ -146,11 +155,39 @@ export function AdminPanel({
         ) : null}
       </div>
 
-      {/* Error alert */}
-      {errorMessage ? (
-        <div className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-4 flex items-start gap-3 text-sm text-rose-800 dark:text-rose-200">
-          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
-          <p>{errorMessage}</p>
+      {/* Error alert (monitoring streams or own presence write) */}
+      {errorMessage || liveWriteError ? (
+        <div className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
+          <div className="flex items-start gap-3 min-w-0">
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1.5 min-w-0">
+              {errorMessage ? <p className="leading-relaxed break-words">{errorMessage}</p> : null}
+              {liveWriteError && liveWriteError !== errorMessage ? (
+                <p className="text-xs leading-relaxed opacity-90 break-words">{liveWriteError}</p>
+              ) : null}
+              {isQuotaBlocked || liveWriteError?.includes('Kuota') ? (
+                <a
+                  href={getFirestoreUpgradeUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold underline underline-offset-2 text-rose-900 dark:text-rose-100 hover:opacity-80"
+                >
+                  <span>Buka Kuota &amp; Upgrade Firestore di Firebase Console</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              ) : null}
+            </div>
+          </div>
+          {onRetry ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 hover:bg-rose-100/70 dark:hover:bg-rose-900/40 text-rose-800 dark:text-rose-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Muat Ulang</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
 

@@ -8,9 +8,12 @@ import {
   applyStableUidOrder,
   computeAdminKpis,
   filterMonitoredUsers,
+  formatAdminMonitorError,
   getPresenceStatus,
+  isFirestoreIndexError,
   mergeUserMonitoringRows,
   reconcileStableQuizOrder,
+  resolveEstimatedUpdatedAtMs,
   sortMonitoredUsers,
 } from './adminMonitor';
 import {
@@ -648,6 +651,69 @@ test('reconcileStableQuizOrder & applyStableUidOrder prevent active quiz takers 
     applyStableUidOrder(afterCitraFinishes, pinned).map(r => r.uid),
     ['u_budi', 'u_dedi', 'u_andi']
   );
+});
+
+test('resolveEstimatedUpdatedAtMs keeps own pending serverTimestamp write Online instead of Offline', () => {
+  const now = 1_760_000_000_000;
+
+  // Pending local write with unresolved serverTimestamp() (null) must fall back to now
+  const pendingMs = resolveEstimatedUpdatedAtMs(null, true, now);
+  assert.equal(pendingMs, now);
+  assert.equal(getPresenceStatus(pendingMs, now), 'online');
+
+  // Non-pending doc with null timestamp stays null -> offline
+  const missingMs = resolveEstimatedUpdatedAtMs(null, false, now);
+  assert.equal(missingMs, null);
+  assert.equal(getPresenceStatus(missingMs, now), 'offline');
+
+  // Valid Firestore Timestamp-like object takes precedence over fallbackNowMs
+  const serverMs = now - 30_000;
+  const fromTimestamp = resolveEstimatedUpdatedAtMs({ toMillis: () => serverMs }, true, now);
+  assert.equal(fromTimestamp, serverMs);
+  assert.equal(getPresenceStatus(fromTimestamp, now), 'online');
+});
+
+test('isFirestoreIndexError detects Enterprise missing index errors without false positives', () => {
+  assert.equal(isFirestoreIndexError({ code: 'failed-precondition', message: 'The query requires an index.' }), true);
+  assert.equal(isFirestoreIndexError(new Error('FAILED-PRECONDITION: requires an index (create_composite)')), true);
+  assert.equal(isFirestoreIndexError({ code: 'permission-denied', message: 'Missing or insufficient permissions.' }), false);
+  assert.equal(isFirestoreIndexError({ code: 'resource-exhausted', message: 'Quota exceeded.' }), false);
+  assert.equal(isFirestoreIndexError(new Error('Network request failed')), false);
+});
+
+test('formatAdminMonitorError classifies quota, permission, index, and network errors accurately', () => {
+  const quotaWithUpgrade = formatAdminMonitorError(
+    { code: 'resource-exhausted', message: 'Quota exceeded.' },
+    'liveActivity',
+    'https://console.firebase.google.com/project/demo/firestore'
+  );
+  assert.equal(quotaWithUpgrade.kind, 'quota');
+  assert.match(quotaWithUpgrade.message, /Kuota harian gratis Firestore tercapai/i);
+  assert.match(quotaWithUpgrade.message, /liveActivity/);
+  assert.match(quotaWithUpgrade.message, /Firebase Console/);
+
+  const permission = formatAdminMonitorError(
+    { code: 'permission-denied', message: 'Missing or insufficient permissions' },
+    'users'
+  );
+  assert.equal(permission.kind, 'permission');
+  assert.match(permission.message, /Akses ditolak/);
+  assert.match(permission.message, /users/);
+
+  const indexErr = formatAdminMonitorError(
+    { code: 'failed-precondition', message: 'The query requires an index.' },
+    'activityEvents'
+  );
+  assert.equal(indexErr.kind, 'index');
+  assert.match(indexErr.message, /activityEvents/);
+
+  const network = formatAdminMonitorError(
+    { code: 'unavailable', message: 'The service is currently unavailable.' },
+    'liveActivity'
+  );
+  assert.equal(network.kind, 'network');
+  assert.match(network.message, /unavailable/);
+  assert.match(network.message, /Muat Ulang/);
 });
 
 

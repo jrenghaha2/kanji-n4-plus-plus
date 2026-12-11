@@ -373,3 +373,87 @@ export function extractTimestampMs(val: unknown): number | null {
   }
   return null;
 }
+
+/**
+ * Resolves a Firestore document timestamp safely even during local latency-compensated
+ * writes where `serverTimestamp()` has not yet been acknowledged by the server.
+ */
+export function resolveEstimatedUpdatedAtMs(
+  rawUpdatedAt: unknown,
+  hasPendingWrites: boolean,
+  fallbackNowMs: number = Date.now()
+): number | null {
+  const parsed = extractTimestampMs(rawUpdatedAt);
+  if (parsed !== null) return parsed;
+  return hasPendingWrites ? fallbackNowMs : null;
+}
+
+export function isFirestoreIndexError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    code === 'failed-precondition' ||
+    msg.includes('failed-precondition') ||
+    msg.includes('requires an index') ||
+    msg.includes('create_composite')
+  );
+}
+
+export interface FormattedAdminMonitorError {
+  kind: 'quota' | 'permission' | 'index' | 'network';
+  message: string;
+}
+
+export function formatAdminMonitorError(
+  error: unknown,
+  streamPath: string,
+  upgradeUrl?: string
+): FormattedAdminMonitorError {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const rawMsg = error instanceof Error ? error.message : String(error);
+  const lower = rawMsg.toLowerCase();
+
+  if (
+    code === 'resource-exhausted' ||
+    lower.includes('quota exceeded') ||
+    lower.includes('resource-exhausted') ||
+    lower.includes('resource_exhausted')
+  ) {
+    return {
+      kind: 'quota',
+      message: upgradeUrl
+        ? `Kuota harian gratis Firestore tercapai (${streamPath}). Pemantauan akan aktif kembali setelah reset harian (tengah malam waktu Pasifik) atau upgrade database di Firebase Console.`
+        : `Kuota harian gratis Firestore tercapai (${streamPath}). Pemantauan akan aktif kembali besok.`,
+    };
+  }
+
+  if (
+    code === 'permission-denied' ||
+    lower.includes('permission-denied') ||
+    lower.includes('missing or insufficient permissions')
+  ) {
+    return {
+      kind: 'permission',
+      message: `Akses ditolak oleh aturan keamanan Firestore pada koleksi "${streamPath}". Pastikan akun Anda terverifikasi sebagai Admin/Superadmin dan aturan Firestore sudah ter-deploy.`,
+    };
+  }
+
+  if (isFirestoreIndexError(error)) {
+    return {
+      kind: 'index',
+      message: `Query koleksi "${streamPath}" membutuhkan indeks Firestore. Beralih ke mode kompatibel otomatis.`,
+    };
+  }
+
+  return {
+    kind: 'network',
+    message: `Gagal terhubung ke stream pemantauan "${streamPath}" (${code || 'koneksi terputus'}). Periksa koneksi internet lalu tekan Muat Ulang.`,
+  };
+}
+
